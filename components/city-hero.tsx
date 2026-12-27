@@ -68,6 +68,7 @@ export default function CityHero() {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markersRef = useRef<MLMarker[]>([]);
+  const mlRef = useRef<typeof import("maplibre-gl") | null>(null);
   const g3dRef = useRef<any>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const indexRef = useRef(0);
@@ -152,6 +153,7 @@ export default function CityHero() {
     const timer = setTimeout(fail, LOAD_TIMEOUT);
     (async () => {
       const maplibregl = await import("maplibre-gl");
+        mlRef.current = maplibregl;
       if (cancelled || !mapEl.current) return;
       // the bundler can't resolve MapLibre's worker URL; we serve the pinned worker file ourselves
       maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -240,11 +242,9 @@ export default function CityHero() {
 
   // gold pins on the real blocks
   useEffect(() => {
-    if (engine !== "maplibre" || !ready || !mapRef.current) return;
-    let alive = true;
-    (async () => {
-      const maplibregl = await import("maplibre-gl");
-      if (!alive || !mapRef.current) return;
+    const maplibregl = mlRef.current;
+    if (engine !== "maplibre" || !ready || !mapRef.current || !maplibregl) return;
+    {
       for (const m of markersRef.current) m.remove();
       markersRef.current = homes.map((h, i) => {
         if (!placed(h)) return null;
@@ -262,10 +262,7 @@ export default function CityHero() {
         el.classList.toggle("is-active", i === indexRef.current);
         return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([h.lng, h.lat]).addTo(mapRef.current!);
       }).filter(Boolean) as MLMarker[];
-    })();
-    return () => {
-      alive = false;
-    };
+    }
   }, [engine, ready, homes, go, touch]);
 
   useEffect(() => {
