@@ -32,6 +32,7 @@ const GOOGLE_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
 const LOAD_TIMEOUT = 14000;
 // Google streams the whole 3D scene before its first steady frame; give it longer before falling back
 const GOOGLE_LOAD_TIMEOUT = 30000;
+const GOOGLE_LOAD_TIMEOUT_PHONE = 18000; // phones get the OpenStreetMap city sooner if the 3D scene will not paint
 
 type Engine = "boot" | "google" | "maplibre" | "photo";
 
@@ -330,8 +331,8 @@ export default function CityHero() {
       prevConsoleError(...args);
     };
     // until the first frame is steady the clock is running; no tiles → MapLibre
-    const timer = setTimeout(fail, GOOGLE_LOAD_TIMEOUT);
-    let tileWatch: PerformanceObserver | null = null;
+    const narrow = window.matchMedia("(max-width: 767px)").matches;
+    const timer = setTimeout(fail, narrow ? GOOGLE_LOAD_TIMEOUT_PHONE : GOOGLE_LOAD_TIMEOUT);
     const host = mapEl.current;
     (async () => {
       try {
@@ -370,9 +371,9 @@ export default function CityHero() {
         m.style.height = "100%";
         m.addEventListener("gmp-error", fail);
         // only a steady, rendered frame counts as loaded (camera events fire even when nothing draws)
-        // "loaded" = Google is drawing the scene: a steady frame, the end of the first camera flight,
-        // or (the earliest tell) 3D tile data streaming in. A steady frame alone can take a while when
-        // the camera is touring, so any of these lifts the shimmer and cancels the fallback clock.
+        // "loaded" = Google has visibly drawn the scene: a steady frame, or the end of the first camera
+        // flight (a steady frame alone can take a while once the camera is touring). Either lifts the
+        // shimmer and cancels the fallback clock; a phone that cannot paint the 3D scene gets MapLibre.
         let settledOnce = false;
         const settle = () => {
           if (cancelled || settledOnce) return;
@@ -384,20 +385,6 @@ export default function CityHero() {
           if ((e as Event & { isSteady?: boolean }).isSteady) settle();
         });
         m.addEventListener("gmp-animationend", settle, { once: true });
-        if (typeof PerformanceObserver !== "undefined") {
-          try {
-            const po = new PerformanceObserver((list) => {
-              if (list.getEntries().some((en) => /keyhole-pa\.googleapis\.com|maps\.googleapis\.com\/maps\/vt/.test(en.name))) {
-                po.disconnect();
-                setTimeout(settle, 2500); // let the first tiles paint before the shimmer lifts
-              }
-            });
-            po.observe({ type: "resource", buffered: true });
-            tileWatch = po;
-          } catch {
-            /* observer unsupported — the other signals still work */
-          }
-        }
         for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
         homes.forEach((h, i) => {
           if (!placed(h)) return;
@@ -426,7 +413,6 @@ export default function CityHero() {
       clearTimeout(timer);
       win.gm_authFailure = prevAuthFailure;
       console.error = prevConsoleError;
-      tileWatch?.disconnect();
       g3dRef.current = null;
       host?.replaceChildren();
       setReady(false);
