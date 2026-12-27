@@ -1,129 +1,88 @@
 import Link from "next/link";
 import { Header, AtlasOrb } from "@/components/brand";
+import LiveHomes, { HomePoint } from "@/components/live-homes";
+
+const HOMES: HomePoint[] = [
+  { id: "plymouth", address: "1910 Plymouth St", price: "$265,000", meta: "3 bed · 1 bath · Row home · E. Mount Airy", nx: 0.62, ny: 0.26 },
+  { id: "mohican", address: "1840 Mohican St", price: "$189,900", meta: "3 bed · 1 bath · Row home · Philadelphia", nx: 0.84, ny: 0.44 },
+  { id: "w6th", address: "2100 W 6th St", price: "$155,000", meta: "Single · Chester, PA", nx: 0.5, ny: 0.5 },
+  { id: "lancaster", address: "4317 Lancaster Ave", price: "$320,000", meta: "Mixed-use · Philadelphia", nx: 0.72, ny: 0.62 },
+];
 
 export default function Home() {
   return (
     <>
       <Header />
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8">
-        {/* Hero — the navy "sign" panel */}
-        <section
-          className="hero-shadow relative overflow-hidden rounded-[28px] px-6 py-10 sm:px-10 sm:py-14"
-          style={{
-            background:
-              "radial-gradient(130% 120% at 85% 0%, #17336e 0%, var(--navy) 45%, var(--navy-deep) 100%)",
-          }}
-        >
-          {/* faint sign-spotlight */}
-          <div
-            className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full opacity-30 blur-3xl"
-            style={{ background: "var(--gold)" }}
-          />
-          <div className="relative grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]">
-            <div>
-              <div className="flex items-center gap-3">
-                <AtlasOrb size={52} />
-                <span className="text-sm font-semibold tracking-wide text-[var(--gold-soft)]">
-                  Meet Atlas, your listing marketer
-                </span>
+      <main className="flex-1">
+        {/* Immersive hero — your listings as live homes over a Philly night sky */}
+        <section className="relative h-[78vh] min-h-[520px] w-full overflow-hidden">
+          <div className="absolute inset-0">
+            <LiveHomes homes={HOMES} />
+          </div>
+
+          {/* overlay — passes pointer events through to the canvas except the button */}
+          <div className="pointer-events-none absolute inset-0 flex flex-col justify-end p-6 sm:p-10">
+            <div className="max-w-lg">
+              <div className="mb-4 inline-flex items-center gap-2.5 rounded-full bg-white/10 px-3 py-1.5 backdrop-blur">
+                <AtlasOrb size={26} />
+                <span className="text-sm font-semibold text-[var(--gold-soft)]">Meet Atlas, your listing marketer</span>
               </div>
-              <h1 className="font-display mt-6 text-4xl font-extrabold leading-[1.04] text-white sm:text-5xl">
-                Launch your next listing like you&rsquo;ve got a whole marketing team.
+              <h1 className="font-display text-4xl font-extrabold leading-[1.05] text-white drop-shadow-[0_2px_20px_rgba(8,26,66,0.8)] sm:text-5xl">
+                Your listings, launched like you&rsquo;ve got a marketing team.
               </h1>
-              <p className="mt-5 max-w-md text-lg leading-relaxed text-blue-100/85">
-                Tell Atlas about the home. She plans a dated, multi-channel campaign — hooks,
-                captions, and a posting schedule — ready to post today.
+              <p className="mt-4 max-w-md text-lg leading-relaxed text-blue-100/90 drop-shadow-[0_1px_12px_rgba(8,26,66,0.9)]">
+                Drag a home around the skyline. Tap one and Atlas builds its dated, multi-channel
+                campaign — hooks, captions and a posting schedule — ready to post today.
               </p>
-              <div className="mt-8 flex flex-wrap items-center gap-4">
+              <div className="pointer-events-auto mt-7 flex flex-wrap items-center gap-4">
                 <Link
                   href="/plan"
-                  className="rounded-xl px-6 py-3.5 text-base font-bold text-white shadow-lg transition hover:brightness-110 active:scale-[.98]"
+                  className="rounded-xl px-6 py-3.5 text-base font-bold text-white shadow-xl transition hover:brightness-110 active:scale-[.98]"
                   style={{ background: "var(--royal)" }}
                 >
                   Plan a listing campaign
                 </Link>
-                <span className="text-sm text-blue-200/70">No sign-up. Free to try.</span>
+                <span className="text-sm text-blue-200/80">No sign-up. Free to try.</span>
               </div>
             </div>
+          </div>
 
-            {/* Sample post card — the characteristic artifact */}
-            <SamplePost />
+          {/* drag hint, top area */}
+          <div className="pointer-events-none absolute right-5 top-5 hidden rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-blue-100/90 backdrop-blur sm:block">
+            Drag a home · tap to launch its campaign
           </div>
         </section>
 
-        {/* The flow — a real sequence, drawn as a connected strip */}
-        <section className="mt-12">
+        {/* The flow */}
+        <section className="mx-auto w-full max-w-5xl px-5 py-14">
           <div className="grid gap-5 sm:grid-cols-3">
             {FLOW.map((s, i) => (
               <div key={s.t} className="relative">
                 {i < FLOW.length - 1 && (
                   <div
                     className="absolute right-[-14px] top-7 hidden h-px w-7 sm:block"
-                    style={{
-                      backgroundImage:
-                        "repeating-linear-gradient(90deg, var(--line) 0 5px, transparent 5px 10px)",
-                    }}
+                    style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--line) 0 5px, transparent 5px 10px)" }}
                   />
                 )}
-                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white card-shadow">
-                  {s.icon}
-                </div>
+                <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white card-shadow">{s.icon}</div>
                 <h3 className="font-display mt-4 text-lg font-bold text-[var(--ink)]">{s.t}</h3>
                 <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--muted)]">{s.d}</p>
               </div>
             ))}
           </div>
-        </section>
 
-        <p className="mx-auto mt-14 max-w-2xl text-center text-sm leading-relaxed text-[var(--muted)]">
-          Every post stays truthful to your listing and Fair-Housing friendly. Atlas sells the home
-          and the lifestyle — she never invents prices, offers, or reviews, and never targets people
-          by who they are.
-        </p>
+          <p className="mx-auto mt-14 max-w-2xl text-center text-sm leading-relaxed text-[var(--muted)]">
+            Every post stays truthful to your listing and Fair-Housing friendly. Atlas sells the home
+            and the lifestyle — she never invents prices, offers, or reviews, and never targets people
+            by who they are.
+          </p>
+        </section>
       </main>
 
-      <footer className="mt-6 border-t border-[var(--line)] py-6 text-center text-xs text-[var(--muted)]">
+      <footer className="border-t border-[var(--line)] py-6 text-center text-xs text-[var(--muted)]">
         ListingLaunch · built for the AI Orchestrator hackathon
       </footer>
     </>
-  );
-}
-
-function SamplePost() {
-  return (
-    <div className="relative mx-auto w-full max-w-sm lg:mx-0">
-      <div
-        className="rounded-2xl bg-white p-5 card-shadow"
-        style={{ transform: "rotate(-2deg)" }}
-      >
-        <div className="flex items-center justify-between">
-          <span
-            className="rounded-full px-2.5 py-1 text-xs font-bold text-white"
-            style={{ background: "var(--ig)" }}
-          >
-            Instagram · Day 1
-          </span>
-          <span className="text-xs font-medium text-[var(--muted)]">9:00 AM</span>
-        </div>
-        <p className="font-display mt-3 text-lg font-bold leading-snug text-[var(--ink)]">
-          This one won&rsquo;t sit long 👀
-        </p>
-        <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
-          3 bed, 1 bath on a quiet block in East Mount Airy — renovated kitchen, finished basement,
-          off-street parking. First showings this weekend.
-        </p>
-        <p className="mt-3 text-sm font-bold" style={{ color: "var(--royal)" }}>
-          DM me &ldquo;INFO&rdquo; for the full details
-        </p>
-        <p className="mt-2 text-sm text-slate-400">#phillyrealestate #justlisted #mountairy</p>
-      </div>
-      <div
-        className="absolute -bottom-3 -right-3 rounded-xl px-3 py-1.5 text-xs font-bold text-[var(--ink)] card-shadow"
-        style={{ background: "var(--gold)" }}
-      >
-        written by Atlas
-      </div>
-    </div>
   );
 }
 
