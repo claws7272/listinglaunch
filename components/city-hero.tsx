@@ -343,7 +343,7 @@ export default function CityHero() {
           tilt: 66,
           heading: bearingFor(0),
           mode: lib.MapMode?.HYBRID ?? "HYBRID",
-          defaultUIDisabled: true,
+          defaultUIHidden: true,
         });
         m.style.width = "100%";
         m.style.height = "100%";
