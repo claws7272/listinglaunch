@@ -327,7 +327,7 @@ export default function CityHero() {
         if (!window.google?.maps?.importLibrary) {
           await new Promise<void>((res, rej) => {
             const s = document.createElement("script");
-            s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&v=alpha&libraries=maps3d&loading=async`;
+            s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&v=beta&libraries=maps3d&loading=async`;
             s.async = true;
             s.onload = () => res();
             s.onerror = () => rej(new Error("maps script"));
