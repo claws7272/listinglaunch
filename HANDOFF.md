@@ -69,16 +69,14 @@ award, or review, and never targets or describes the audience by a protected cla
 A complete Next.js app. Routes and pieces:
 
 **Routes**
-- `/` — landing. **Sunny city boulevard hero (v2, Dec 27 evening):** `components/homes-hero.tsx` +
-  `components/homes-world.tsx` — a three.js / React Three Fiber world in the blue + gold brand. A
-  stylised sunlit Philadelphia boulevard (instanced towers with a window shader, trees, gold curb
-  lines, sun, clouds, gold dust) that you *travel through*: drag/swipe/arrows slide the city past a
-  fixed camera and the next listing arrives (auto‑advances when idle). Listings hang over the street
-  as glass cards with gold frames showing **real listing photos** (sparkle ring on the focused one).
-  Tap the focused card / its price label / "Launch this listing's campaign" → pre‑fills `/plan`.
-  Saved campaigns appear in the world as the agent's own listings. Falls back to tappable photo
-  cards with no WebGL, pauses when scrolled offscreen, honors reduced motion. Then the 3‑step
-  "how it works" flow and the Fair‑Housing trust line.
+- `/` — landing. **Hero v3 (Dec 27, late): full‑bleed listing photography.** `components/homes-hero.tsx`
+  shows the focused listing's own photo full‑screen with a slow cinematic drift, the address in large
+  display type, the price in gold, MLS attribution, and "Launch this listing's campaign" (pre‑fills
+  `/plan`). Swipe / arrows / ← → move between listings; a filmstrip switches the listing's photos; thin
+  gold progress bars auto‑advance when idle (off with reduced motion). Saved campaigns appear first as
+  the agent's own listings. No WebGL, no illustration — Carlos rejected the earlier 3D city as
+  cartoonish; v1 (ring) and v2 (boulevard) are in git history only. Then the 3‑step "how it works"
+  flow and the Fair‑Housing trust line.
 - `/api/photo` — same‑origin image proxy (WebGL textures need same origin). `?id=<key>` serves one
   of the allow‑listed Zillow CDN photos of **Carlos's own listings** (`PHOTO_SOURCES` in
   `lib/homes.ts`); `?address=` serves Google Street View Static **only when `GOOGLE_MAPS_API_KEY`**
@@ -118,14 +116,10 @@ A complete Next.js app. Routes and pieces:
 **components/**
 - `brand.tsx` — `AtlasOrb` (an animated gradient orb that **visibly pulses while she speaks**),
   `Header`, `Logo`. Back‑compat alias `AtlasAvatar = AtlasOrb`.
-- `homes-hero.tsx` — client wrapper for the 3D hero: swipe/drag/arrow travel, index state, DOM price
-  labels projected from the scene, bottom glass panel (headline, focused listing, photo strip, launch
-  button), lazy load, no‑WebGL fallback, offscreen pause.
-- `homes-world.tsx` — the three.js scene (R3F + drei): fixed camera + sliding `World` group, instanced
-  city (custom ShaderMaterial with sunlit faces, gold windows, manual fog), trees, street, sun/cloud
-  sprites, gold `Dust`, photo `Card`s (`usePhotoTexture` cover‑fit + canvas placeholder), `Sparkle`
-  ring, `framing()` per aspect (phone / tablet / desktop).
-- (`live-homes.tsx`, the rejected 2D night hero, was removed in the 3D commit — it's in git history.)
+- `homes-hero.tsx` — the photography hero: background `<img>` layers per listing (crossfade + drift),
+  legibility shade, copy block, filmstrip, progress bars, swipe/keyboard/auto‑advance, `onError` →
+  gradient fallback per photo.
+- (`live-homes.tsx` 2D night hero and `homes-world.tsx` three.js city were both rejected and removed — git history only.)
 
 **Styling:** `app/globals.css` holds the navy/gold tokens, Atlas orb keyframes, and reduced‑motion
 rules. `app/layout.tsx` loads the fonts via a runtime `<link>`.
@@ -246,6 +240,7 @@ as code to drop in.**
 ### Ship checklist
 - [x] Immersive 3D hero built, core flow intact (tap a home → pre‑filled planner → campaign; tested desktop + phone).
 - [x] v2: sunny city boulevard, real listing photos via `/api/photo`, optional photo on `/plan` + `/campaign`.
+- [x] v3: hero rebuilt as full‑bleed real photography after Carlos called the 3D city cartoonish.
 - [ ] (Optional) `GOOGLE_MAPS_API_KEY` in Vercel env (Street View Static API enabled) → every address gets a photo.
 - [ ] Opens in incognito with **no login**; works on a phone.
 - [ ] `npm run build` green; deployed to production.
