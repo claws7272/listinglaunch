@@ -1,5 +1,6 @@
 import { Header } from "@/components/brand";
 import CityHero from "@/components/city-hero";
+import { AtlasVoice } from "@/components/atlas";
 
 export default function Home() {
   return (
@@ -8,6 +9,7 @@ export default function Home() {
       <main className="flex-1">
         {/* Immersive hero — the agent's listings pinned in the real 3D city, their own photography up front */}
         <CityHero />
+        <AtlasVoice />
 
         {/* The flow */}
         <section className="mx-auto w-full max-w-5xl px-5 py-14">

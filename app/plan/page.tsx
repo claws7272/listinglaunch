@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Header, AtlasOrb } from "@/components/brand";
+import { AtlasFace, AtlasVoice } from "@/components/atlas";
 import { ALL_CHANNELS, Channel, EMPTY_LISTING, Listing } from "@/lib/types";
 import { INTAKE_FIELDS } from "@/lib/atlas";
 import { setDraft, newId, takePrefill } from "@/lib/store";
@@ -234,11 +235,12 @@ export default function PlanPage() {
   return (
     <>
       <Header />
+      <AtlasVoice />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-5 py-5">
         {/* Atlas bar */}
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <AtlasOrb size={42} speaking={speaking} />
+            <AtlasFace size={46} speaking={speaking} />
             <div>
               <p className="font-display text-[15px] font-bold text-[var(--ink)]">Atlas</p>
               <p className="flex items-center gap-1.5 text-xs text-[var(--muted)]">

@@ -256,6 +256,9 @@ as code to drop in.**
 - [x] v2: sunny city boulevard, real listing photos via `/api/photo`, optional photo on `/plan` + `/campaign`.
 - [x] v3: hero rebuilt as full‑bleed real photography after Carlos called the 3D city cartoonish.
 - [x] v4: the real 3D city (MapLibre + OpenStreetMap buildings), 1536px photos, Google photoreal engine wired.
+- [x] Atlas face + voice: `public/atlas-greeting.mp4` bubble in the hero and on /plan; ElevenLabs ConvAI
+      widget ("Talk to Atlas", public agent id) on / and /plan. Widget look/text beyond the HTML attributes
+      is set in the ElevenLabs dashboard → agent → Widget tab.
 - [ ] (Optional, big upgrade) `NEXT_PUBLIC_GOOGLE_MAPS_KEY` in Vercel env — a Google Maps Platform key with
       **Maps JavaScript API** (Photorealistic 3D) and **Street View Static API** enabled, HTTP‑referrer
       restricted to the Vercel domains → the hero becomes Google's photoreal 3D city and every address gets

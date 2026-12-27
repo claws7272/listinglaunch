@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MLMap, Marker as MLMarker } from "maplibre-gl";
 import { AtlasOrb } from "@/components/brand";
+import { AtlasGreeting } from "@/components/atlas";
 import HomesHero from "@/components/homes-hero";
 import { SEED_HOMES, homesFromCampaigns, seedToListing, type SeedHome } from "@/lib/homes";
 import { listCampaigns, setPrefill } from "@/lib/store";
@@ -440,10 +441,7 @@ export default function CityHero() {
         {/* top */}
         <div className="flex items-start justify-between gap-4">
           <div className="pointer-events-auto max-w-md">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/80 px-3 py-1.5 shadow-sm backdrop-blur">
-              <AtlasOrb size={18} />
-              <span className="text-xs font-semibold text-[var(--navy)]">Meet Atlas, your listing marketer</span>
-            </div>
+            <AtlasGreeting tone="light" />
             <h1 className="font-display mt-3 text-[1.15rem] font-bold leading-snug text-[var(--ink)] drop-shadow-[0_1px_0_rgba(255,255,255,0.8)] sm:text-[1.45rem]">
               Your listings, launched like you&rsquo;ve got a marketing team.
             </h1>

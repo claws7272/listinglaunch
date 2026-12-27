@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { AtlasOrb } from "@/components/brand";
+import { AtlasGreeting } from "@/components/atlas";
 import { SEED_HOMES, homesFromCampaigns, seedToListing, type SeedHome } from "@/lib/homes";
 import { listCampaigns, setPrefill } from "@/lib/store";
 
@@ -172,10 +173,7 @@ export default function HomesHero() {
       <div className="relative z-[3] mx-auto flex h-full w-full max-w-6xl flex-col justify-between px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-7">
         <div className="flex items-start justify-between gap-4">
           <div className="max-w-md">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[rgba(7,17,42,0.45)] px-3 py-1.5 backdrop-blur">
-              <AtlasOrb size={18} />
-              <span className="text-xs font-semibold text-[var(--gold-soft)]">Meet Atlas, your listing marketer</span>
-            </div>
+            <AtlasGreeting tone="dark" />
             <h1 className="font-display mt-3 text-[1.2rem] font-bold leading-snug text-white/95 sm:text-[1.45rem]">
               Your listings, launched like you&rsquo;ve got a marketing team.
             </h1>

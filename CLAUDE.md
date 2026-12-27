@@ -38,6 +38,12 @@ allow-listed Zillow photos of Carlos's own listings (`PHOTO_SOURCES`), served at
 CDN has (1536px, reported in `X-Photo-Variant`), and Google Street View for any address when a Maps key is
 set. Carlos's bar for the hero: **real and premium** — real streets, real photos, real facts. The earlier
 illustrated three.js city (commit 8574e45 and earlier) was rejected as cartoonish; don't bring it back.
+**Atlas has a face and a voice** (`components/atlas.tsx`): `public/atlas-greeting.mp4` is her 8-second
+on-camera greeting (committed, 720p, served same-origin; `atlas-greeting.jpg` is the poster) shown as a
+round bubble in the hero chip and the /plan Atlas bar (muted loop, tap to hear, orb fallback). `AtlasVoice`
+renders the ElevenLabs Conversational AI widget (`<elevenlabs-convai>`, script loaded once in
+`app/layout.tsx` from unpkg) on `/` and `/plan` with the PUBLIC agent id `agent_1401mawm4qkjefysm7zq3qgz2veb`
+— no key, nothing secret. If the script never loads the element is inert and the text intake carries on.
 
 ## Run locally
 ```bash

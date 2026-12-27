@@ -158,3 +158,12 @@ body {
 .city-stage .maplibregl-ctrl-top-right .maplibregl-ctrl-attrib { font-size: 9px; line-height: 16px; }
 @media (min-width: 640px) { .city-stage .maplibregl-ctrl-top-right { bottom: 10px; right: 10px; } .city-stage .maplibregl-ctrl-top-right .maplibregl-ctrl-attrib { font-size: 10px; line-height: 20px; } }
 .city-stage .maplibregl-ctrl-bottom-right { display: none; }
+
+/* Atlas's face (components/atlas.tsx) */
+.atlas-face { isolation: isolate; }
+.atlas-face video { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--gold), 0 8px 20px -8px rgba(11,37,89,.55); background: var(--navy); }
+.atlas-face-ring { position: absolute; inset: 0; border-radius: 9999px; border: 2px solid var(--gold); opacity: 0; pointer-events: none; }
+.atlas-face.is-speaking .atlas-face-ring { animation: orb-ring 1.4s ease-out infinite; }
+.atlas-face.is-speaking .atlas-face-ring:nth-child(2) { animation-delay: .7s; }
+.atlas-face:focus-visible { outline: 2px solid var(--royal); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .atlas-face.is-speaking .atlas-face-ring { animation: none; } }
