@@ -3,10 +3,10 @@ import { Header, AtlasOrb } from "@/components/brand";
 import LiveHomes, { HomePoint } from "@/components/live-homes";
 
 const HOMES: HomePoint[] = [
-  { id: "plymouth", address: "1910 Plymouth St", price: "$265,000", meta: "3 bed · 1 bath · Row home · E. Mount Airy", nx: 0.62, ny: 0.26 },
-  { id: "mohican", address: "1840 Mohican St", price: "$189,900", meta: "3 bed · 1 bath · Row home · Philadelphia", nx: 0.84, ny: 0.44 },
-  { id: "w6th", address: "2100 W 6th St", price: "$155,000", meta: "Single · Chester, PA", nx: 0.5, ny: 0.5 },
-  { id: "lancaster", address: "4317 Lancaster Ave", price: "$320,000", meta: "Mixed-use · Philadelphia", nx: 0.72, ny: 0.62 },
+  { id: "plymouth", address: "1910 Plymouth St", price: "$265,000", meta: "3 bed · 1 bath · Row home · E. Mount Airy", nx: 0.58, ny: 0.22 },
+  { id: "mohican", address: "1840 Mohican St", price: "$189,900", meta: "3 bed · 1 bath · Row home · Philadelphia", nx: 0.87, ny: 0.4 },
+  { id: "w6th", address: "2100 W 6th St", price: "$155,000", meta: "Single · Chester, PA", nx: 0.68, ny: 0.55 },
+  { id: "lancaster", address: "4317 Lancaster Ave", price: "$320,000", meta: "Mixed-use · Philadelphia", nx: 0.86, ny: 0.66 },
 ];
 
 export default function Home() {

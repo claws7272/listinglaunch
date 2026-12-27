@@ -74,12 +74,22 @@ export default function LiveHomes({ homes }: { homes: HomePoint[] }) {
       canvas!.height = Math.floor(H * dpr);
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // position home cards within the upper ~68% of the scene
-      for (const n of nodes) {
-        n.w = Math.min(230, Math.max(176, W * 0.24));
+      // position home cards. On phones the headline fills the lower half, so
+      // tuck the homes into a tidy band across the top so nothing collides.
+      const mobile = W < 680;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        n.w = mobile ? Math.min(W - 40, 250) : Math.min(230, Math.max(176, W * 0.24));
         n.h = 86;
-        n.x = clamp(n.nx * W, n.w / 2 + 12, W - n.w / 2 - 12);
-        n.y = clamp(n.ny * H, 70, H * 0.66);
+        if (mobile) {
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          n.x = clamp((col === 0 ? 0.3 : 0.7) * W, n.w / 2 + 10, W - n.w / 2 - 10);
+          n.y = clamp((0.14 + row * 0.16) * H, 64, H * 0.46);
+        } else {
+          n.x = clamp(n.nx * W, n.w / 2 + 12, W - n.w / 2 - 12);
+          n.y = clamp(n.ny * H, 70, H * 0.68);
+        }
       }
 
       // starfield density scaled to area
