@@ -145,7 +145,12 @@ export default function CampaignPage() {
           <div className="flex items-start gap-3">
             {L.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- listing photo from any host or a data URL
-              <img src={L.photoUrl} alt="" className="h-[72px] w-24 shrink-0 rounded-xl border border-[var(--line)] object-cover sm:h-24 sm:w-32" />
+              <img
+                src={L.photoUrl}
+                alt=""
+                className="h-[72px] w-24 shrink-0 rounded-xl border border-[var(--line)] object-cover sm:h-24 sm:w-32"
+                onError={(e) => (e.currentTarget.style.display = "none")}
+              />
             ) : (
               <AtlasOrb size={44} speaking={speaking} />
             )}
