@@ -25,7 +25,7 @@ import { SEED_HOMES, homesFromCampaigns, seedToListing, type SeedHome } from "@/
 import { listCampaigns, setPrefill } from "@/lib/store";
 
 const AUTO_MS = 11000;
-const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"; // real parks, water, road hierarchy
 const PHILLY = { lng: -75.1652, lat: 39.9526 }; // City Hall: the view for a listing we can't place yet
 const GOOGLE_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
 const LOAD_TIMEOUT = 14000;
@@ -166,9 +166,10 @@ export default function CityHero() {
           bearing: bearingFor(0),
           maxPitch: 78,
           canvasContextAttributes: { antialias: true },
-          attributionControl: { compact: true },
+          attributionControl: false,
           fadeDuration: 300,
         });
+        map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-right");
       } catch {
         fail();
         return;
@@ -184,7 +185,7 @@ export default function CityHero() {
         loaded = true;
         clearTimeout(timer);
         // flat footprints → real extruded buildings, warm stone in low sun
-        for (const id of ["building", "building-top", "building_top"]) if (map.getLayer(id)) map.removeLayer(id);
+        for (const id of ["building", "building-top", "building_top", "building-3d"]) if (map.getLayer(id)) map.removeLayer(id);
         const labelLayer = map.getStyle().layers?.find((l: any) => l.type === "symbol" && l.layout?.["text-field"])?.id;
         if (map.getSource("openmaptiles")) map.addLayer(
           {
@@ -283,8 +284,12 @@ export default function CityHero() {
       ? { center: [h.lng, h.lat] as [number, number], zoom: h.kind === "mixed" ? 17.1 : 17.4, pitch: 64 }
       : { center: [PHILLY.lng, PHILLY.lat] as [number, number], zoom: 14.2, pitch: 58 };
     const bearing = bearingFor(index);
-    if (reduceMotion) map.jumpTo({ ...target, bearing });
-    else map.flyTo({ ...target, bearing, speed: 0.55, curve: 1.45, essential: true });
+    // keep the block above the cards: the camera centre sits in the upper part of the stage
+    const el = map.getContainer();
+    const narrow = el.clientWidth < 1024;
+    const padding = { top: 80, bottom: Math.round(el.clientHeight * (narrow ? 0.5 : 0.36)), left: 0, right: 0 };
+    if (reduceMotion) map.jumpTo({ ...target, bearing, padding });
+    else map.flyTo({ ...target, bearing, padding, speed: 0.55, curve: 1.45, essential: true });
     let raf = 0;
     let orbiting = false;
     const onEnd = () => {
@@ -409,7 +414,6 @@ export default function CityHero() {
 
   const pos = String(index + 1).padStart(2, "0");
   const total = String(n).padStart(2, "0");
-  const engineNote = engine === "google" ? "Google Photorealistic 3D" : "OpenStreetMap buildings · OpenFreeMap";
 
   return (
     <section className="city-stage relative h-[88svh] min-h-[640px] w-full overflow-hidden" aria-label="Your listings in the city">
@@ -565,7 +569,6 @@ export default function CityHero() {
                 />
               </button>
             ))}
-            <span className="ml-2 hidden shrink-0 text-[10px] font-medium text-[var(--navy)]/60 sm:block">{engineNote}</span>
           </div>
         )}
       </div>

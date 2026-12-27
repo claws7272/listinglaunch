@@ -154,3 +154,6 @@ body {
 }
 @keyframes pinPulse { 0% { transform: scale(.5); opacity: .9 } 100% { transform: scale(1.6); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .ll-pin.is-active .ll-pin-dot::after { animation: none; } }
+.city-stage .maplibregl-ctrl-top-right { top: 54px; right: 10px; z-index: 3; }
+@media (min-width: 640px) { .city-stage .maplibregl-ctrl-top-right { top: auto; bottom: 10px; right: 10px; } }
+.city-stage .maplibregl-ctrl-bottom-right { display: none; }
