@@ -143,7 +143,12 @@ export default function CampaignPage() {
         {/* Listing header */}
         <div className="rounded-2xl border border-[var(--line)] bg-white p-5 card-shadow">
           <div className="flex items-start gap-3">
-            <AtlasOrb size={44} speaking={speaking} />
+            {L.photoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- listing photo from any host or a data URL
+              <img src={L.photoUrl} alt="" className="h-[72px] w-24 shrink-0 rounded-xl border border-[var(--line)] object-cover sm:h-24 sm:w-32" />
+            ) : (
+              <AtlasOrb size={44} speaking={speaking} />
+            )}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-[var(--muted)]">Your campaign is ready</p>
               <h1 className="font-display truncate text-2xl font-extrabold text-[var(--ink)]">
