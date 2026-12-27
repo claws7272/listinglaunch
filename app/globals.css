@@ -98,54 +98,26 @@ body {
   .rise, .typing-dot { animation: none !important; }
 }
 
-/* ---- Immersive homes world (hero): a sunny sky behind the WebGL city ---- */
-.hero-sky {
+/* ---- Hero: full-bleed listing photography ---- */
+.hero-stage { background: #07112a; }
+.hero-nophoto {
   background:
-    linear-gradient(180deg, #3f7df0 0%, #6f9ef6 22%, #a9c7ff 48%, #dbe7ff 72%, #eef3ff 100%);
+    radial-gradient(60% 50% at 70% 35%, rgba(245, 183, 0, 0.16) 0%, rgba(245, 183, 0, 0) 70%),
+    radial-gradient(80% 70% at 20% 90%, rgba(29, 78, 216, 0.55) 0%, rgba(29, 78, 216, 0) 70%),
+    linear-gradient(160deg, #0f2a6b 0%, #0b2559 45%, #07112a 100%);
 }
-.hero-sun {
+.hero-shade {
   background:
-    radial-gradient(38% 34% at 72% 30%, rgba(255, 236, 170, 0.75) 0%, rgba(255, 212, 84, 0.28) 40%, rgba(255, 212, 84, 0) 70%),
-    radial-gradient(90% 30% at 50% 72%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 70%);
+    linear-gradient(180deg, rgba(7, 17, 42, 0.42) 0%, rgba(7, 17, 42, 0) 22%),
+    linear-gradient(90deg, rgba(7, 17, 42, 0.5) 0%, rgba(7, 17, 42, 0) 55%),
+    linear-gradient(180deg, rgba(7, 17, 42, 0) 38%, rgba(7, 17, 42, 0.55) 68%, rgba(7, 17, 42, 0.92) 100%);
 }
-.home-label {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 12px 7px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 10px 30px -14px rgba(11, 37, 89, 0.5);
-  color: var(--ink);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
-  will-change: transform;
-  user-select: none;
-  -webkit-user-select: none;
+@keyframes heroDrift {
+  from { transform: scale(1.08) translate3d(1.2%, 0.6%, 0); }
+  to   { transform: scale(1) translate3d(0, 0, 0); }
 }
-.home-label:hover { filter: brightness(1.03); }
-.home-label[data-selected="true"] {
-  background: var(--navy);
-  border-color: var(--gold);
-  color: #fff;
-}
-.home-label__price {
-  font-family: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 800;
-  font-size: 18px;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: var(--royal);
-}
-.home-label[data-selected="true"] .home-label__price { color: var(--gold-soft); }
-.home-label__addr {
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  opacity: 0.8;
+.hero-drift { animation: heroDrift 12s ease-out both; will-change: transform; }
+@keyframes heroFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .hero-drift { animation: none; }
 }

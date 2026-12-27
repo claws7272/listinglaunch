@@ -25,12 +25,13 @@ and judging are in `docs/hackathon-knowledge.md`.
 
 ## Stack
 Next.js 16.5.3 (App Router, Turbopack) · React 19.3.1 · Tailwind CSS v4 · TypeScript 5 · Node 22.
-3D hero: three.js + @react-three/fiber + @react-three/drei (`components/homes-world.tsx`, loaded
-client‑only from `components/homes-hero.tsx`) — a sunny city boulevard you travel through, with listings
-as photo cards. Photos come through the same‑origin proxy `app/api/photo/route.ts`: allow‑listed Zillow
-photos of Carlos's own listings (`PHOTO_SOURCES` in `lib/homes.ts`) and Google Street View for any
-address when `GOOGLE_MAPS_API_KEY` is set (Vercel env only, never in code). Note: drei's `<Html>` labels were unreliable with React 19
-(first label rendered empty), so price labels are plain DOM positioned from the scene each frame.
+Hero (`components/homes-hero.tsx`, client component, no WebGL): the focused listing's own photo
+full‑bleed with a slow drift, large display type, gold price, one‑tap launch; swipe/arrows/keys move
+between listings. Photos come through the same‑origin proxy `app/api/photo/route.ts`: allow‑listed
+Zillow photos of Carlos's own listings (`PHOTO_SOURCES` in `lib/homes.ts`) and Google Street View for
+any address when `GOOGLE_MAPS_API_KEY` is set (Vercel env only, never in code). A listing with no photo
+gets a quiet navy/gold gradient. Carlos rejected the earlier illustrated 3D city (three.js) as
+cartoonish — it lives in git history (commit 8574e45 and earlier), don't bring it back.
 
 ## Run locally
 ```bash
