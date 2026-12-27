@@ -21,26 +21,38 @@ export default function CampaignsPage() {
   return (
     <>
       <Header />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
-        <h1 className="text-xl font-extrabold text-slate-900">Saved campaigns</h1>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-7">
+        <h1 className="font-display text-2xl font-extrabold text-[var(--ink)]">Saved campaigns</h1>
         {items.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-            <p className="text-slate-600">No saved campaigns yet.</p>
-            <Link href="/plan" className="mt-3 inline-block rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: "var(--brand-blue)" }}>
-              Plan one now →
+          <div className="mt-6 rounded-2xl border border-dashed border-[var(--line)] bg-white p-10 text-center card-shadow">
+            <p className="text-[var(--muted)]">Nothing saved yet. Plan a listing and your campaign lands here.</p>
+            <Link
+              href="/plan"
+              className="mt-4 inline-block rounded-xl px-5 py-2.5 text-sm font-bold text-white transition hover:brightness-110"
+              style={{ background: "var(--royal)" }}
+            >
+              Plan a campaign
             </Link>
           </div>
         ) : (
           <div className="mt-5 space-y-3">
             {items.map((c) => (
-              <div key={c.id} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4">
-                <Link href={`/campaign?id=${c.id}`} className="min-w-0">
-                  <p className="truncate font-semibold text-slate-900">{c.listing.address || c.listing.area || "Listing"}</p>
-                  <p className="truncate text-sm text-slate-500">
-                    {[c.listing.price, `${c.listing.days}-day`, `${c.posts.length} posts`].filter(Boolean).join(" · ")}
+              <div
+                key={c.id}
+                className="flex items-center justify-between rounded-2xl border border-[var(--line)] bg-white p-4 card-shadow"
+              >
+                <Link href={`/campaign?id=${c.id}`} className="min-w-0 flex-1">
+                  <p className="font-display truncate text-[15px] font-bold text-[var(--ink)]">
+                    {c.listing.address || c.listing.area || "Listing"}
+                  </p>
+                  <p className="truncate text-sm text-[var(--muted)]">
+                    {[c.listing.price, `${c.listing.days}-day`, `${c.posts.length} posts`].filter(Boolean).join("  ·  ")}
                   </p>
                 </Link>
-                <button onClick={() => remove(c.id)} className="ml-3 shrink-0 text-sm text-slate-400 hover:text-red-500">
+                <button
+                  onClick={() => remove(c.id)}
+                  className="ml-3 shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-[var(--muted)] transition hover:bg-red-50 hover:text-red-600"
+                >
                   Delete
                 </button>
               </div>

@@ -1,28 +1,99 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f8fb;
-  --foreground: #0f172a;
-  --brand-blue: #1d4ed8;
-  --brand-blue-dark: #1e3a8a;
-  --brand-yellow: #f6c445;
+  /* The Launch Board palette — Carlos's brand blue + yellow, deepened. */
+  --navy: #0b2559;          /* hero "sign" panel, display headings */
+  --navy-deep: #081a42;
+  --royal: #1d4ed8;         /* primary actions, links */
+  --royal-ink: #1740b0;
+  --gold: #f5b700;          /* sign-yellow accent */
+  --gold-soft: #ffd454;
+  --ink: #0c1322;           /* true near-black text */
+  --muted: #5b6577;         /* secondary text */
+  --paper: #f5f7fc;         /* cool paper background */
+  --card: #ffffff;
+  --line: #e4e8f1;          /* hairlines */
+
+  /* platform accents */
+  --fb: #1d4ed8;
+  --ig: #c4318a;
+  --email: #475569;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-brand: var(--brand-blue);
-  --color-brandDark: var(--brand-blue-dark);
-  --color-accent: var(--brand-yellow);
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --color-navy: var(--navy);
+  --color-royal: var(--royal);
+  --color-gold: var(--gold);
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-feature-settings: "cv05", "ss01";
+}
+
+.font-display {
+  font-family: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
 }
 
 * {
   -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- Atlas orb: idle breathing + speaking rings ---- */
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes orb-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+@keyframes orb-sheen {
+  0% { transform: translateX(-120%) rotate(8deg); }
+  100% { transform: translateX(220%) rotate(8deg); }
+}
+.orb-core { animation: orb-breathe 4.5s ease-in-out infinite; }
+.orb-speaking .orb-core { animation: orb-breathe 1.1s ease-in-out infinite; }
+.orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--gold);
+  opacity: 0;
+}
+.orb-speaking .orb-ring { animation: orb-ring 1.4s ease-out infinite; }
+.orb-speaking .orb-ring:nth-child(2) { animation-delay: 0.7s; }
+
+/* ---- small utilities ---- */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rise { animation: rise 0.4s ease-out both; }
+
+@keyframes dot {
+  0%, 80%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+.typing-dot { animation: dot 1.2s infinite; }
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+.card-shadow { box-shadow: 0 1px 2px rgba(11, 37, 89, 0.05), 0 8px 24px -16px rgba(11, 37, 89, 0.22); }
+.hero-shadow { box-shadow: 0 30px 60px -30px rgba(8, 26, 66, 0.55); }
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-core, .orb-speaking .orb-core, .orb-ring, .orb-speaking .orb-ring,
+  .rise, .typing-dot { animation: none !important; }
 }
