@@ -69,9 +69,12 @@ award, or review, and never targets or describes the audience by a protected cla
 A complete Next.js app. Routes and pieces:
 
 **Routes**
-- `/` — landing. Currently has an **immersive hero** (a 2D canvas "live homes over a night
-  skyline" — **Carlos rejected this; it's to be replaced with the full 3D version**, see §6),
-  plus a 3‑step "how it works" flow and a Fair‑Housing trust line.
+- `/` — landing. **Immersive 3D hero (shipped Dec 27):** `components/homes-hero.tsx` +
+  `components/homes-world.tsx` — a three.js / React Three Fiber world in the blue + gold brand.
+  The four real listings float as glass homes on navy pads in a ring; drag/swipe to orbit (auto-orbits
+  when idle), gold light-dust drifts through; tap a home (or its price label) → a card → "Launch this
+  listing's campaign" pre-fills `/plan`. Falls back to tappable cards with no WebGL, pauses when scrolled
+  offscreen, honors reduced motion. Then the 3‑step "how it works" flow and the Fair‑Housing trust line.
 - `/plan` — conversational intake with Atlas. Two modes: AI chat (when a key is set) and a scripted
   guided mode (no key). Includes **browser voice**: Atlas reads replies aloud (speechSynthesis) and
   a **press‑to‑talk mic** (SpeechRecognition), both free, feature‑detected, degrade gracefully.
@@ -91,21 +94,26 @@ A complete Next.js app. Routes and pieces:
 - `edit` — AI rewrite of a single post; falls back to a deterministic variant.
 
 **lib/**
+- `homes.ts` — `SEED_HOMES` (the four real listings + a 3D `kind`) and `seedToListing()` for the planner pre‑fill.
 - `types.ts` — `Channel`, `Listing`, `Post`, `Campaign`, `MarketFact`, `EMPTY_LISTING`.
 - `atlas.ts` — `ATLAS_SYSTEM` (persona + Fair‑Housing refuse line), `COPY_FRAMEWORK`, `INTAKE_FIELDS`.
 - `llm.ts` — provider‑flexible LLM: Anthropic (`ANTHROPIC_API_KEY`, default `claude-3-5-sonnet-latest`)
   or OpenAI (`OPENAI_API_KEY`, default `gpt-4o-mini`), `LLM_MODEL` override. Uses `fetch`, no SDK.
 - `generator.ts` — deterministic no‑AI campaign (a 14‑day cadence + copy templates for 7 post beats).
 - `edit-fallback.ts` — deterministic single‑post "regenerate".
-- `store.ts` — localStorage helpers (list/get/save/delete campaigns, draft handoff between pages).
+- `store.ts` — localStorage helpers (list/get/save/delete campaigns, draft handoff between pages,
+  `setPrefill`/`takePrefill` for hero → planner).
 - `market.ts` — deterministic, Fair‑Housing‑safe "Market Signals" readout from the listing.
 - `voice.ts` — browser speech (speak + listen), feature‑detected.
 
 **components/**
 - `brand.tsx` — `AtlasOrb` (an animated gradient orb that **visibly pulses while she speaks**),
   `Header`, `Logo`. Back‑compat alias `AtlasAvatar = AtlasOrb`.
-- `live-homes.tsx` — the **2D canvas night‑scene hero. REPLACE THIS** with the 3D world (§6). The
-  landing page (`app/page.tsx`) imports it; swap it there.
+- `homes-hero.tsx` — client wrapper for the 3D hero: drag/swipe → rotation, selection card, projected DOM
+  price labels, lazy load, no‑WebGL fallback, offscreen pause.
+- `homes-world.tsx` — the three.js scene (R3F + drei): lights, custom env, glass homes per `kind`
+  (row / single / mixed‑use), gold dust shader, camera framing per viewport.
+- (`live-homes.tsx`, the rejected 2D night hero, was removed in the 3D commit — it's in git history.)
 
 **Styling:** `app/globals.css` holds the navy/gold tokens, Atlas orb keyframes, and reduced‑motion
 rules. `app/layout.tsx` loads the fonts via a runtime `<link>`.
@@ -140,9 +148,14 @@ auto‑detects which provider is present. **Never put the key in code or in chat
 
 ---
 
-## 6. What we're continuing — the immersive 3D "live homes" world
+## 6. The immersive 3D "live homes" world — SHIPPED (Dec 27, 2026)
 
-This is the whole reason Carlos moved the project to Claude Code: he wants a **genuinely ambitious,
+**Status:** built in Claude Code as a blend of directions 1 + 2 + 4 below: a bright blue + gold 3D world,
+the four listings as glass homes on floating navy pads, gold light‑dust, drag/swipe to orbit, tap to launch a
+pre‑filled campaign. The look is Claude's call under the deadline — Carlos can still steer it (see the
+"look" options below); the scene is self‑contained in `components/homes-world.tsx`.
+
+The original brief follows for context. Carlos wanted a **genuinely ambitious,
 full 3D / WebGL** experience, not a 2D canvas and not a "safe" version.
 
 **The vision:** the agent's listings appear as **live "homes" you can move around** in a beautiful
@@ -214,7 +227,7 @@ as code to drop in.**
   (speak + press‑to‑talk), the Market Signals panel, the day‑spine campaign timeline.
 
 ### Ship checklist
-- [ ] Immersive 3D hero built (Carlos's chosen style), core flow intact.
+- [x] Immersive 3D hero built, core flow intact (tap a home → pre‑filled planner → campaign; tested desktop + phone).
 - [ ] Opens in incognito with **no login**; works on a phone.
 - [ ] `npm run build` green; deployed to production.
 - [ ] (Optional) live AI key set in Vercel env.

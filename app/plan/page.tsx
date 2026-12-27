@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Header, AtlasOrb } from "@/components/brand";
 import { ALL_CHANNELS, Channel, EMPTY_LISTING, Listing } from "@/lib/types";
 import { INTAKE_FIELDS } from "@/lib/atlas";
-import { setDraft, newId } from "@/lib/store";
+import { setDraft, newId, takePrefill } from "@/lib/store";
 import {
   speak,
   stopSpeaking,
@@ -91,6 +91,29 @@ export default function PlanPage() {
     primeVoices();
     setCanSpeak(speechSupported());
     setCanListen(recognitionSupported());
+
+    // A home tapped in the hero world arrives pre-filled: Atlas picks up from there.
+    const pre = takePrefill();
+    if (pre && pre.address) {
+      const seeded: Record<string, unknown> = {};
+      if (pre.address) seeded.address = pre.address;
+      if (pre.area) seeded.area = pre.area;
+      if (pre.price) seeded.price = pre.price;
+      if (pre.beds && pre.baths) seeded.bedsbaths = `${pre.beds} bed / ${pre.baths} bath`;
+      if (pre.propertyType) seeded.propertyType = pre.propertyType;
+      setCollected(seeded);
+      setForm({ ...EMPTY_LISTING, ...pre });
+      const firstOpen = INTAKE_FIELDS.findIndex((f) => !seeded[f.key]);
+      const idx = firstOpen === -1 ? INTAKE_FIELDS.length - 1 : firstOpen;
+      setScriptIdx(idx);
+      const bits = [pre.price, seeded.bedsbaths as string | undefined, pre.propertyType].filter(Boolean).join(" · ");
+      setMessages([
+        {
+          role: "atlas",
+          text: `Great pick — ${pre.address}${pre.area ? ` in ${pre.area}` : ""}${bits ? ` (${bits})` : ""}. I've got those details down. ${INTAKE_FIELDS[idx].question}`,
+        },
+      ]);
+    }
     fetch("/api/health")
       .then((r) => r.json())
       .then((d) => setAiReady(Boolean(d.ai)))
@@ -168,7 +191,8 @@ export default function PlanPage() {
     const updated = { ...collected, [field.key]: userText };
     setCollected(updated);
     setMessages((m) => [...m, { role: "user", text: userText }]);
-    const nextIdx = scriptIdx + 1;
+    let nextIdx = scriptIdx + 1;
+    while (nextIdx < INTAKE_FIELDS.length && updated[INTAKE_FIELDS[nextIdx].key]) nextIdx++;
     if (nextIdx < INTAKE_FIELDS.length) {
       setScriptIdx(nextIdx);
       setMessages((m) => [...m, { role: "atlas", text: INTAKE_FIELDS[nextIdx].question }]);

@@ -25,6 +25,9 @@ and judging are in `docs/hackathon-knowledge.md`.
 
 ## Stack
 Next.js 16.5.3 (App Router, Turbopack) · React 19.3.1 · Tailwind CSS v4 · TypeScript 5 · Node 22.
+3D hero: three.js + @react-three/fiber + @react-three/drei (`components/homes-world.tsx`, loaded
+client‑only from `components/homes-hero.tsx`). Note: drei's `<Html>` labels were unreliable with React 19
+(first label rendered empty), so price labels are plain DOM positioned from the scene each frame.
 
 ## Run locally
 ```bash
