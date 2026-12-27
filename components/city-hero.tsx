@@ -414,7 +414,9 @@ export default function CityHero() {
   return (
     <section className="city-stage relative h-[88svh] min-h-[640px] w-full overflow-hidden" aria-label="Your listings in the city">
       {/* the real city */}
-      <div ref={mapEl} className="absolute inset-0" aria-hidden="true" />
+      <div className="absolute inset-0" aria-hidden="true">
+        <div ref={mapEl} className="h-full w-full" />
+      </div>
       {!ready && (
         <div className="city-loading pointer-events-none absolute inset-0 grid place-items-center">
           <div className="flex items-center gap-3 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-[var(--navy)] shadow-sm backdrop-blur">
