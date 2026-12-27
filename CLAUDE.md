@@ -30,7 +30,7 @@ city**. MapLibre GL over OpenFreeMap vector tiles (OpenStreetMap data, no key): 
 building footprints under a low sun, the camera flies from listing to listing and orbits each block, gold
 price pins sit on the real coordinates (`lat`/`lng` in `lib/homes.ts`), and the focused listing's own
 photography sits in a card with a filmstrip. When `NEXT_PUBLIC_GOOGLE_MAPS_KEY` is set (Vercel env only)
-the engine switches to **Google Photorealistic 3D** (aerial photography of the actual blocks). If WebGL or
+the engine switches to **Google Photorealistic 3D** (aerial photography of the actual blocks). The key needs **Maps JavaScript API** enabled (Map Tiles API alone is not enough) and a referrer lock on the production domain. Google's loader defines `importLibrary` only after the API boots, so the hero loads the script with `callback=` and waits for it; a refused key paints Google's "Oops" overlay with no `gmp-error`, so the hero watches Google's `console.error` and only trusts the map after a steady frame (30s budget), falling back to MapLibre otherwise. If WebGL or
 the tiles are unavailable it falls back to the photography hero (`components/homes-hero.tsx`), so the
 campaign flow always has a front door. MapLibre's worker is served from `public/maplibre/` because the
 bundler can't resolve its URL. Photos come through the same-origin proxy `app/api/photo/route.ts`:

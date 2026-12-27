@@ -30,6 +30,8 @@ const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"; // real parks,
 const PHILLY = { lng: -75.1652, lat: 39.9526 }; // City Hall: the view for a listing we can't place yet
 const GOOGLE_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
 const LOAD_TIMEOUT = 14000;
+// Google streams the whole 3D scene before its first steady frame; give it longer before falling back
+const GOOGLE_LOAD_TIMEOUT = 30000;
 
 type Engine = "boot" | "google" | "maplibre" | "photo";
 
@@ -64,6 +66,7 @@ export default function CityHero() {
   const [paused, setPaused] = useState(false);
   const [engine, setEngine] = useState<Engine>("boot");
   const [ready, setReady] = useState(false);
+  const [steady, setSteady] = useState(false); // Google engine: first fully rendered frame
   const [touched, setTouched] = useState(false); // user is driving the camera → hold the tour
 
   const mapEl = useRef<HTMLDivElement>(null);
@@ -327,7 +330,7 @@ export default function CityHero() {
       prevConsoleError(...args);
     };
     // until the first frame is steady the clock is running; no tiles → MapLibre
-    const timer = setTimeout(fail, LOAD_TIMEOUT);
+    const timer = setTimeout(fail, GOOGLE_LOAD_TIMEOUT);
     const host = mapEl.current;
     (async () => {
       try {
@@ -367,7 +370,9 @@ export default function CityHero() {
         m.addEventListener("gmp-error", fail);
         // only a steady, rendered frame counts as loaded (camera events fire even when nothing draws)
         m.addEventListener("gmp-steadychange", (e: Event) => {
-          if ((e as Event & { isSteady?: boolean }).isSteady) clearTimeout(timer);
+          if (!(e as Event & { isSteady?: boolean }).isSteady) return;
+          clearTimeout(timer);
+          setSteady(true);
         });
         for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
         homes.forEach((h, i) => {
@@ -400,6 +405,7 @@ export default function CityHero() {
       g3dRef.current = null;
       host?.replaceChildren();
       setReady(false);
+      setSteady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, touch]);
@@ -448,7 +454,7 @@ export default function CityHero() {
       <div className="absolute inset-0" aria-hidden="true">
         <div ref={mapEl} className="h-full w-full" />
       </div>
-      {!ready && (
+      {(!ready || (engine === "google" && !steady)) && (
         <div className="city-loading pointer-events-none absolute inset-0 grid place-items-center">
           <div className="flex items-center gap-3 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-[var(--navy)] shadow-sm backdrop-blur">
             <AtlasOrb size={18} speaking />
