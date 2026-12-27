@@ -91,7 +91,9 @@ export default function CityHero() {
     };
   }, []);
 
-  indexRef.current = index;
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
   const home = homes[index] ?? homes[0];
   const photos = useMemo(() => home.photos.filter((p) => !broken[p]), [home, broken]);
   const photo = photos[Math.min(shot, Math.max(photos.length - 1, 0))];
