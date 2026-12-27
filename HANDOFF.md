@@ -1,0 +1,233 @@
+# ListingLaunch — full handoff
+
+_Prepared for continuing this project in Claude Code. Written by the Claude session that
+built it in the Claude chat app. Read this top to bottom once; it has everything from the
+origin of the project through the current state and what we're continuing._
+
+---
+
+## 0. TL;DR
+
+- **Project:** ListingLaunch — a **Campaign Planner** web app for a solo real‑estate agent.
+  "Atlas" (the assistant) turns one new listing into a dated, multi‑channel marketing campaign.
+- **Why it exists:** Carlos Laws's submission for the **Outskill "AI Orchestrator" 48‑hour
+  hackathon** (one of 12 allowed products — we chose Campaign Planner).
+- **Deadline:** **Sunday, Dec 27, 2026, 11:30 PM Eastern.** Hard deadline, Google Form submission.
+- **Status:** Live and working at **https://listinglaunch-second-bloom.vercel.app**. Core flow
+  (intake → generate → campaign calendar, with edit/regenerate/save/export) runs end‑to‑end on
+  the public link with **no login**, including a no‑API‑key fallback so it always works for a judge.
+- **What we're continuing (the reason for the Claude Code move):** replace the current hero with a
+  **full 3D / WebGL immersive "live homes" experience** (three.js), in Carlos's blue + gold brand —
+  properties you can move around and tap to launch a campaign. See §6. Carlos wants this done
+  **ambitiously**, not a safe 2D version.
+- **Two inspiration artifacts** Carlos gave us are in §7.
+
+---
+
+## 1. Origin — the course and the hackathon
+
+Carlos completed the learning portion of the Outskill "AI Orchestrator" program, then entered its
+48‑hour hackathon. The brief: **build ONE working AI web app, solo, with any tools**, choosing from
+**12 preset products**. We picked **Campaign Planner**. (We also plan to build a **Proposal
+Generator** later as an internal business tool — not part of the hackathon.)
+
+Full hackathon rules, the 12 products, judging criteria, and the PLAN/BUILD/SHIP stages are in
+**`docs/hackathon-knowledge.md`**. The original course "master knowledge" and the Stage‑1 plan live
+in Carlos's Google Drive:
+- Master knowledge doc: `Hackathon Master Knowledge - AI Orchestrator (Carlos)`
+  (Google Doc id `1--6r3KK6P7TK3KhofLbTx-7DmQiSOzm-vkeCFYKxlhw`).
+- Stage‑1 plan doc: `ListingLaunch plan`
+  (Google Doc id `1ze8Q07bk0kspIa4Bh0-Vzr3fia8-x4VGhTpKvAGOz7M`) — product/who/problem/the build prompt.
+
+**Judging (what matters):** (1) a real, clear problem; (2) it works and is **live on a public link
+that opens with NO login** (tested in incognito + on a phone); (3) smart use of AI; (4) design +
+a demo video (≤5 min). The badge/LinkedIn post is optional.
+
+---
+
+## 2. The product
+
+**Who it's for:** a solo real‑estate agent with no marketing team (this is Carlos himself — he's a
+licensed PA real‑estate salesperson in the Philadelphia metro).
+
+**The problem:** marketing a new listing well takes a planned, multi‑day, multi‑channel push, and
+solo agents don't have time or a marketer to do it.
+
+**What it does:** Atlas asks about the listing (address, price, beds/baths, type, standout features,
+likely buyer, goal, length, channels), then generates a **dated campaign calendar** across
+Facebook, Instagram, and Email — each post with a hook, caption, CTA, and hashtags — which the
+agent can **regenerate, edit, copy, download, and save**.
+
+**Atlas's persona & hard rules** (`lib/atlas.ts`): warm, sharp, plain‑spoken, never "as an AI."
+Her "refuse" line is the Fair‑Housing guarantee — she never invents a property fact, price, offer,
+award, or review, and never targets or describes the audience by a protected class.
+
+---
+
+## 3. What's built (current state)
+
+A complete Next.js app. Routes and pieces:
+
+**Routes**
+- `/` — landing. Currently has an **immersive hero** (a 2D canvas "live homes over a night
+  skyline" — **Carlos rejected this; it's to be replaced with the full 3D version**, see §6),
+  plus a 3‑step "how it works" flow and a Fair‑Housing trust line.
+- `/plan` — conversational intake with Atlas. Two modes: AI chat (when a key is set) and a scripted
+  guided mode (no key). Includes **browser voice**: Atlas reads replies aloud (speechSynthesis) and
+  a **press‑to‑talk mic** (SpeechRecognition), both free, feature‑detected, degrade gracefully.
+  Also a "Quick form" toggle.
+- `/campaign` — the generated campaign as a **day‑spine timeline** (each day a node on a vertical
+  line, posts as platform‑tinted cards). Per‑post Copy / Regenerate / Edit. Top actions:
+  Save / Copy all / Download (.txt) / New campaign. Plus a **"Market Signals — where Atlas tuned
+  this"** panel (illustrative, Fair‑Housing‑safe — framed by home/price/posting behavior, never
+  demographics).
+- `/campaigns` — saved campaigns (localStorage), with delete.
+
+**API handlers** (`app/api/*`)
+- `health` — `{ai: boolean, provider}` so the UI knows whether a key is present.
+- `generate` — POST `{listing}`; with a key → LLM returns a JSON post array (validated, falls back
+  to template on any error); no key → deterministic template planner. `maxDuration = 60`.
+- `chat` — AI‑only conversational intake (503 when no key; UI uses scripted mode instead).
+- `edit` — AI rewrite of a single post; falls back to a deterministic variant.
+
+**lib/**
+- `types.ts` — `Channel`, `Listing`, `Post`, `Campaign`, `MarketFact`, `EMPTY_LISTING`.
+- `atlas.ts` — `ATLAS_SYSTEM` (persona + Fair‑Housing refuse line), `COPY_FRAMEWORK`, `INTAKE_FIELDS`.
+- `llm.ts` — provider‑flexible LLM: Anthropic (`ANTHROPIC_API_KEY`, default `claude-3-5-sonnet-latest`)
+  or OpenAI (`OPENAI_API_KEY`, default `gpt-4o-mini`), `LLM_MODEL` override. Uses `fetch`, no SDK.
+- `generator.ts` — deterministic no‑AI campaign (a 14‑day cadence + copy templates for 7 post beats).
+- `edit-fallback.ts` — deterministic single‑post "regenerate".
+- `store.ts` — localStorage helpers (list/get/save/delete campaigns, draft handoff between pages).
+- `market.ts` — deterministic, Fair‑Housing‑safe "Market Signals" readout from the listing.
+- `voice.ts` — browser speech (speak + listen), feature‑detected.
+
+**components/**
+- `brand.tsx` — `AtlasOrb` (an animated gradient orb that **visibly pulses while she speaks**),
+  `Header`, `Logo`. Back‑compat alias `AtlasAvatar = AtlasOrb`.
+- `live-homes.tsx` — the **2D canvas night‑scene hero. REPLACE THIS** with the 3D world (§6). The
+  landing page (`app/page.tsx`) imports it; swap it there.
+
+**Styling:** `app/globals.css` holds the navy/gold tokens, Atlas orb keyframes, and reduced‑motion
+rules. `app/layout.tsx` loads the fonts via a runtime `<link>`.
+
+**Git history** (useful rollback points):
+- `6ddab2c` core app · `480a680` design overhaul (navy/gold, speaking orb, voice, market panel,
+  day‑spine) · `fe92f84` + `2b4f524` the 2D night hero (the part to replace).
+
+---
+
+## 4. How to run and deploy
+
+See `CLAUDE.md` for the exact commands. Short version:
+- **Run:** `npm install && npm run dev` → http://localhost:3000. Works with no key (fallback mode).
+- **AI key:** put `ANTHROPIC_API_KEY` **or** `OPENAI_API_KEY` in `.env.local` (gitignored) locally,
+  and in Vercel env settings for production. Never in code or chat.
+- **Deploy:** `vercel --prod` (Vercel CLI, account claws7272@gmail.com, team second‑bloom, project
+  listinglaunch). Keep SSO/deployment protection OFF (the "no login" rule).
+- **Fonts note:** we use a runtime `<link>` to Google Fonts because `next/font/google` failed to
+  fetch at build in the cloud sandbox. On your laptop `next/font/google` will work too if you'd
+  rather self‑host — either is fine.
+
+---
+
+## 5. The AI‑key upgrade (one thing Carlos needs to do)
+
+The app ships judge‑proof with the no‑key fallback. To upgrade Atlas to **live AI** (real
+conversational intake + AI‑written copy), Carlos creates ONE key — Anthropic
+(console.anthropic.com) or OpenAI (platform.openai.com, ~$5 minimum) — and pastes it into the
+Vercel project's Environment Variables as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. The app
+auto‑detects which provider is present. **Never put the key in code or in chat.**
+
+---
+
+## 6. What we're continuing — the immersive 3D "live homes" world
+
+This is the whole reason Carlos moved the project to Claude Code: he wants a **genuinely ambitious,
+full 3D / WebGL** experience, not a 2D canvas and not a "safe" version.
+
+**The vision:** the agent's listings appear as **live "homes" you can move around** in a beautiful
+immersive scene, and **tapping a home launches that listing's campaign** — beauty tied straight to
+the product. (It replaces the current 2D night‑scene hero in `components/live-homes.tsx` /
+`app/page.tsx`. Keep the `/plan` and `/campaign` flow intact underneath — build additively.)
+
+**Requirements**
+- Full **three.js / WebGL** (Carlos explicitly wants this level, like the "Getaway" artifact in §7).
+- **Carlos's blue + gold brand**, NOT a dark/night palette (he rejected the night scene). Bright,
+  modern, premium.
+- Must still open with **no login** and **work on a phone** (touch to orbit/drag/tap). Judge‑proof.
+- **Tie it to function:** tapping/selecting a home routes into the planner (ideally pre‑filled with
+  that listing) and/or shows its campaign.
+- Keep the core campaign generator working the whole time.
+
+**The look — Carlos has NOT locked this yet.** He was shown four directions and moved to the Claude
+Code handoff before picking. Confirm with him first:
+1. **3D neighborhood you fly through** — listings as houses on a daylight street; orbit/zoom, click a
+   house to launch its campaign.
+2. **Floating glass property cards in 3D space** — sleek glowing 3D cards drifting in a bright,
+   clean space you orbit and drag (Apple‑keynote feel).
+3. **Interactive map‑world of glowing homes** — a stylized 3D Philadelphia; listings as glowing
+   pins/homes you tilt, pan, tap (a living map of his market).
+4. **Getaway‑style particle world, but homes** — homes built from drifting light/particles in a
+   bright dreamlike space, drag to orbit, tap to "launch." Most artistic, heaviest build.
+
+_Recommendation to offer Carlos:_ option **2 (floating glass cards)** or **1 (3D neighborhood)** give
+the strongest result fastest and run smoothly on phones; option **4** is the dream showpiece but the
+heaviest — good as a stretch once a solid version ships. His instinct leans toward the Getaway
+particle magic, so if time allows, push toward that polish.
+
+**Seed data for the homes** (his real listings, already used in the current hero):
+- 1910 Plymouth St — $265,000 — 3 bed / 1 bath · Row home · E. Mount Airy
+- 1840 Mohican St — $189,900 — 3 bed / 1 bath · Row home · Philadelphia
+- 2100 W 6th St — $155,000 — Single · Chester, PA
+- 4317 Lancaster Ave — $320,000 — Mixed‑use · Philadelphia
+
+---
+
+## 7. The two inspiration artifacts
+
+Carlos linked two Claude artifacts as the look/ambition he's after. **Read them for inspiration, not
+as code to drop in.**
+
+1. **"Getaway"** — https://claude.ai/artifact/9KA4ybgmH9e3MA5YCTBcqQ — **Carlos owns this.** A
+   gorgeous **WebGL particle art** piece: twenty scrolls from Chinese classics drawn in drifting
+   star‑dust over a (moonlit) sea; drag to orbit, tap for ripples, press a button to transform a
+   creature (Kun whale → Peng bird). It's an *art viewer*, not real estate — but it's the **quality
+   bar and the interaction feel** (immersive WebGL, drag‑to‑explore, transformation) Carlos wants for
+   the homes. Note: it IS a night/moonlit palette, but Carlos wants the homes world in his bright
+   blue+gold brand, not night — he linked it for the *technique and polish*, not the palette.
+2. **"The Grand Markup"** — https://claude.ai/artifact/WgPzNowvy1DGy3jeXhzNMD — **public, not
+   Carlos's.** An experimental **HTML‑in‑Canvas** demo: a "doll's‑house hotel" built from *live HTML
+   form controls* rendered inside a canvas. **Caveat: HTML‑in‑Canvas only runs in Chrome 157+ / the
+   Claude desktop app** — it will NOT work in a normal browser or most phones, so it **cannot** be
+   the basis of the public hackathon site. Use it only as conceptual inspiration ("homes made of live
+   interactive pieces"); achieve the feel with standard WebGL/DOM that works everywhere.
+
+---
+
+## 8. Stretch / remaining work
+
+- **Immersive 3D world** (§6) — the main continuation.
+- **Live AI** — Carlos adds one API key (§5).
+- **Demo video** (≤5 min): 30s problem / 30s what you built / 2–3 min live walkthrough / 30s next.
+- **Submit the Google Form** before 11:30 PM ET Sunday Dec 27.
+- Already done (keep): the navy/gold design system, the speaking Atlas orb, browser voice
+  (speak + press‑to‑talk), the Market Signals panel, the day‑spine campaign timeline.
+
+### Ship checklist
+- [ ] Immersive 3D hero built (Carlos's chosen style), core flow intact.
+- [ ] Opens in incognito with **no login**; works on a phone.
+- [ ] `npm run build` green; deployed to production.
+- [ ] (Optional) live AI key set in Vercel env.
+- [ ] Demo video recorded.
+- [ ] Google Form submitted before the deadline.
+
+---
+
+## 9. Carlos's working preferences (relevant to this project)
+
+- Direct, warm, human‑sounding tone — never stiff or "AI‑sounding."
+- Do the work end‑to‑end; don't hand him step lists he can do himself. Only bring him in for
+  logins, passwords, one‑time codes, and approvals before anything is sent/posted/paid.
+- No confident guesses on his files/accounts — verify, and say plainly what's verified vs not.
+- He wants ambition, not timid "safe" scope. Go bold; git lets us roll back if needed.
+- Fair Housing and truthfulness are non‑negotiable in anything Atlas generates.

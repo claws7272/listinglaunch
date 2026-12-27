@@ -1,0 +1,68 @@
+# ListingLaunch — project guide for Claude Code
+
+**What this is:** ListingLaunch is Carlos Laws's entry for the Outskill "AI Orchestrator"
+48‑hour hackathon. The chosen product is a **Campaign Planner**: a solo real‑estate agent
+tells "Atlas" about a new listing and gets a dated, multi‑channel marketing campaign
+(hooks, captions, a posting schedule) ready to post.
+
+**Read `HANDOFF.md` next** — it has the full story (origin, what's built, the roadmap, the
+immersive 3D direction we're continuing, and the two inspiration artifacts). Hackathon rules
+and judging are in `docs/hackathon-knowledge.md`.
+
+## The hard rules (do not break these)
+1. **The live link must open with NO login and work on a phone.** Judges test it in incognito
+   and on mobile. The Vercel project's SSO/deployment protection is OFF — keep it off.
+2. **Keep the core campaign flow working at all times.** The intake → generate → campaign
+   calendar flow (`/plan`, `/campaign`) is the actual product the judges score. Build new
+   things (like the immersive hero) **additively** so this never breaks. Every version is in
+   git — roll back if an ambitious change isn't landing.
+3. **No‑AI fallback must stay.** The app runs with no API key (deterministic template planner +
+   scripted intake) so the live link always works for a judge. A real key upgrades it to live AI.
+4. **Never commit secrets.** API keys go in Vercel env settings / `.env.local` (gitignored),
+   never in code or chat.
+5. **Fair Housing is baked in.** Atlas never invents prices/offers/reviews and never targets by
+   protected class. Keep that in the persona and anywhere AI copy is generated.
+
+## Stack
+Next.js 16.5.3 (App Router, Turbopack) · React 19.3.1 · Tailwind CSS v4 · TypeScript 5 · Node 22.
+
+## Run locally
+```bash
+npm install
+npm run dev        # http://localhost:3000  (works with no API key — fallback mode)
+npm run build      # production build (must stay green)
+```
+To enable live AI, create `.env.local` with ONE of:
+```
+ANTHROPIC_API_KEY=sk-ant-...      # default model claude-3-5-sonnet-latest
+# or
+OPENAI_API_KEY=sk-...             # default model gpt-4o-mini
+# optional: LLM_MODEL=...         # override the model
+```
+
+## Deploy
+Repo: **github.com/claws7272/listinglaunch** (branch `main`).
+Vercel account **claws7272@gmail.com**, team **second-bloom**, project **listinglaunch**
+(`prj_0N5xjkLygcUrzl4J2tBGG8EomJB8`, team `team_ZmsPcRG0Z3kmhuE5t0H5yD8L`).
+Live: **https://listinglaunch-second-bloom.vercel.app**
+
+Deploy with the Vercel CLI from the project root:
+```bash
+npm i -g vercel
+vercel login          # claws7272@gmail.com
+vercel link           # select team "second-bloom", project "listinglaunch"
+vercel --prod
+```
+Set the AI key as a Vercel env var (Project → Settings → Environment Variables), never in code.
+
+## Design system
+Brand is **blue + gold** (Carlos's real brand colors). Tokens live in `app/globals.css`:
+navy `#0b2559`, royal `#1d4ed8`, gold `#f5b700`, ink `#0c1322`, paper `#f5f7fc`.
+Fonts: **Bricolage Grotesque** (display) + **Inter** (body), loaded via a runtime `<link>` in
+`app/layout.tsx` (NOT `next/font/google`, which failed to fetch at build in the cloud sandbox;
+locally `next/font/google` would also work if you prefer self‑hosting).
+
+## Conventions
+- App Router, server components by default; client components marked `"use client"`.
+- Keep `npm run build` green before every deploy.
+- `lib/` holds logic, `components/` holds UI, `app/` holds routes and API handlers.
