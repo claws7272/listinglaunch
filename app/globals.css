@@ -121,3 +121,36 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hero-drift { animation: none; }
 }
+
+/* ---- Hero: the real city (MapLibre / Google photoreal 3D) ---- */
+.city-stage { background: linear-gradient(180deg, #bfe0ff 0%, #e9f3ff 55%, #f5f7fc 100%); }
+.city-stage .maplibregl-canvas { outline: none; }
+.city-stage .maplibregl-ctrl-bottom-right { z-index: 3; }
+.city-stage .maplibregl-ctrl-attrib { font-size: 10px; background: rgba(255,255,255,.7); }
+.city-shade {
+  background:
+    linear-gradient(180deg, rgba(245, 247, 252, 0.55) 0%, rgba(245, 247, 252, 0) 18%),
+    linear-gradient(180deg, rgba(245, 247, 252, 0) 62%, rgba(245, 247, 252, 0.6) 100%);
+}
+.city-loading { z-index: 2; animation: fadeIn .4s ease-out both; }
+@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+
+.ll-pin { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 0; cursor: pointer; transform-origin: bottom center; transition: transform .25s ease; }
+.ll-pin:hover { transform: scale(1.06); }
+.ll-pin-price {
+  white-space: nowrap; font-weight: 800; font-size: 12px; letter-spacing: -.01em;
+  color: #fff; background: var(--navy); padding: 5px 10px; border-radius: 999px;
+  border: 1.5px solid var(--gold); box-shadow: 0 10px 24px -10px rgba(11,37,89,.7);
+  transition: background .25s, color .25s, transform .25s;
+}
+.ll-pin-dot {
+  width: 14px; height: 14px; border-radius: 50%; background: var(--gold);
+  border: 3px solid #fff; box-shadow: 0 2px 8px rgba(11,37,89,.45); position: relative;
+}
+.ll-pin.is-active .ll-pin-price { background: var(--gold); color: var(--navy); transform: scale(1.1); }
+.ll-pin.is-active .ll-pin-dot::after {
+  content: ""; position: absolute; inset: -9px; border-radius: 50%;
+  border: 2px solid var(--gold); animation: pinPulse 1.8s ease-out infinite;
+}
+@keyframes pinPulse { 0% { transform: scale(.5); opacity: .9 } 100% { transform: scale(1.6); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .ll-pin.is-active .ll-pin-dot::after { animation: none; } }

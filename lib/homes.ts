@@ -1,10 +1,10 @@
 import type { Campaign, Listing } from "./types";
 
 /**
- * The homes that live in the hero world.
+ * The homes that live in the hero city.
  * Seeds are Carlos's own Bright MLS listings (Philadelphia House.Com) with the facts
- * as published; photos are served same-origin through /api/photo so they can be used
- * as WebGL textures. Saved campaigns are added at runtime so an agent's own listings
+ * as published; photos are served same-origin through /api/photo (largest variant Zillow
+ * serves). Coordinates: Zillow for the MLS listings, US Census geocoder for Lancaster Ave. Saved campaigns are added at runtime so an agent's own listings
  * show up with the photo they attached (or Street View when a key is configured).
  * Facts only — Atlas never invents more.
  */
@@ -22,6 +22,8 @@ export interface SeedHome {
   meta: string; // short line for labels, e.g. "3 bed · 2.5 bath · Row home"
   photos: string[]; // same-origin URLs; first one is the hero card
   sourceNote?: string; // where the photos come from (shown nowhere, kept for honesty)
+  lat?: number; // where the home sits in the real 3D city (camera + pin); omit if unknown
+  lng?: number;
 }
 
 /** Server-side allowlist of listing photos → /api/photo?id=<key> */
@@ -59,6 +61,8 @@ export const SEED_HOMES: SeedHome[] = [
     meta: "3 bed · 2.5 bath · Row home · West Oak Lane",
     photos: [p("plymouth-1"), p("plymouth-2"), p("plymouth-3"), p("plymouth-4"), p("plymouth-5"), p("plymouth-6")],
     sourceNote: "Bright MLS PAPH2696084 · listed by Carlos Laws, Philadelphia House.Com",
+    lat: 40.06431,
+    lng: -75.14798,
   },
   {
     id: "mohican",
@@ -72,6 +76,8 @@ export const SEED_HOMES: SeedHome[] = [
     meta: "3 bed · 2 bath · Row home · East Germantown",
     photos: [p("mohican-1"), p("mohican-2"), p("mohican-3"), p("mohican-4"), p("mohican-5"), p("mohican-6")],
     sourceNote: "Bright MLS PAPH2696080 · listed by Carlos Laws, Philadelphia House.Com",
+    lat: 40.064445,
+    lng: -75.158455,
   },
   {
     id: "w6th",
@@ -84,6 +90,8 @@ export const SEED_HOMES: SeedHome[] = [
     kind: "single",
     meta: "Single · Chester, PA",
     photos: [streetViewUrl("2100 W 6th St", "Chester, PA 19013")],
+    lat: 39.83842,
+    lng: -75.38604,
   },
   {
     id: "lancaster",
@@ -96,6 +104,8 @@ export const SEED_HOMES: SeedHome[] = [
     kind: "mixed",
     meta: "Mixed-use · Philadelphia",
     photos: [streetViewUrl("4317 Lancaster Ave", "Philadelphia, PA 19104")],
+    lat: 39.96814,
+    lng: -75.21027,
   },
 ];
 

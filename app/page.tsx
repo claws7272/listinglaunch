@@ -1,13 +1,13 @@
 import { Header } from "@/components/brand";
-import HomesHero from "@/components/homes-hero";
+import CityHero from "@/components/city-hero";
 
 export default function Home() {
   return (
     <>
       <Header />
       <main className="flex-1">
-        {/* Immersive hero — the agent's listings as live 3D homes in a bright blue + gold world */}
-        <HomesHero />
+        {/* Immersive hero — the agent's listings pinned in the real 3D city, their own photography up front */}
+        <CityHero />
 
         {/* The flow */}
         <section className="mx-auto w-full max-w-5xl px-5 py-14">

@@ -1,0 +1,587 @@
+"use client";
+
+/**
+ * Hero: the agent's listings in the REAL city.
+ * A full-bleed 3D map of Philadelphia — actual streets and building footprints, extruded and lit by
+ * a low afternoon sun — with the camera flying from listing to listing and slowly orbiting each one.
+ * The focused listing's own photography sits in a card over the city; one tap launches its campaign.
+ *
+ * Engines, best available first:
+ *   google   — Google Photorealistic 3D (aerial photography of the real blocks) when
+ *              NEXT_PUBLIC_GOOGLE_MAPS_KEY is set (Vercel env only).
+ *   maplibre — MapLibre GL + OpenFreeMap vector tiles (OpenStreetMap data), no key needed.
+ *   photo    — the photography hero (components/homes-hero.tsx) if WebGL or the tiles are unavailable.
+ * Nothing here is illustrated: every street, footprint and photo is real.
+ */
+
+import "maplibre-gl/dist/maplibre-gl.css";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Map as MLMap, Marker as MLMarker } from "maplibre-gl";
+import { AtlasOrb } from "@/components/brand";
+import HomesHero from "@/components/homes-hero";
+import { SEED_HOMES, homesFromCampaigns, seedToListing, type SeedHome } from "@/lib/homes";
+import { listCampaigns, setPrefill } from "@/lib/store";
+
+const AUTO_MS = 11000;
+const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+const PHILLY = { lng: -75.1652, lat: 39.9526 }; // City Hall: the view for a listing we can't place yet
+const GOOGLE_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
+const LOAD_TIMEOUT = 14000;
+
+type Engine = "boot" | "google" | "maplibre" | "photo";
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- Google's maps3d web components have no bundled types */
+declare global {
+  interface Window {
+    google?: any;
+  }
+}
+
+function webglOk() {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+const placed = (h: SeedHome): h is SeedHome & { lat: number; lng: number } => typeof h.lat === "number" && typeof h.lng === "number";
+const bearingFor = (i: number) => ((i * 53) % 360) - 40;
+
+export default function CityHero() {
+  const router = useRouter();
+  const [mine, setMine] = useState<SeedHome[]>([]);
+  const homes = useMemo(() => [...mine, ...SEED_HOMES], [mine]);
+  const [index, setIndex] = useState(0);
+  const [shot, setShot] = useState(0);
+  const [broken, setBroken] = useState<Record<string, true>>({});
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [launching, setLaunching] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [engine, setEngine] = useState<Engine>("boot");
+  const [ready, setReady] = useState(false);
+  const [touched, setTouched] = useState(false); // user is driving the camera → hold the tour
+
+  const mapEl = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const markersRef = useRef<MLMarker[]>([]);
+  const g3dRef = useRef<any>(null);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const indexRef = useRef(0);
+
+  /* ---------- client state ---------- */
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const frame = requestAnimationFrame(() => {
+      setMine(homesFromCampaigns(listCampaigns()));
+      setReduceMotion(mq.matches);
+      setEngine(!webglOk() ? "photo" : GOOGLE_KEY ? "google" : "maplibre");
+    });
+    const onMq = () => setReduceMotion(mq.matches);
+    mq.addEventListener("change", onMq);
+    const onVis = () => setPaused(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelAnimationFrame(frame);
+      mq.removeEventListener("change", onMq);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
+  indexRef.current = index;
+  const home = homes[index] ?? homes[0];
+  const photos = useMemo(() => home.photos.filter((p) => !broken[p]), [home, broken]);
+  const photo = photos[Math.min(shot, Math.max(photos.length - 1, 0))];
+  const n = homes.length;
+
+  const go = useCallback(
+    (i: number) => {
+      setIndex(((i % n) + n) % n);
+      setShot(0);
+    },
+    [n],
+  );
+
+  // the user grabbed the map: pause the tour, resume a while after they let go
+  const touch = useCallback(() => {
+    setTouched(true);
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(() => setTouched(false), 9000);
+  }, []);
+
+  const touring = !reduceMotion && !paused && !launching && !touched && n > 1;
+
+  useEffect(() => {
+    if (!touring || !ready) return;
+    const t = setTimeout(() => go(index + 1), AUTO_MS);
+    return () => clearTimeout(t);
+  }, [index, shot, touring, ready, go]);
+
+  useEffect(() => {
+    const next = homes[(index + 1) % n];
+    if (next?.photos[0]) new Image().src = next.photos[0];
+  }, [index, homes, n]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key === "ArrowRight") go(index + 1);
+      if (e.key === "ArrowLeft") go(index - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [index, go]);
+
+  /* ---------- engine: MapLibre (real streets + extruded footprints, no key) ---------- */
+  useEffect(() => {
+    if (engine !== "maplibre") return;
+    let map: MLMap | null = null;
+    let cancelled = false;
+    let loaded = false;
+    const fail = () => {
+      if (cancelled || loaded) return;
+      cancelled = true;
+      setEngine("photo");
+    };
+    const timer = setTimeout(fail, LOAD_TIMEOUT);
+    (async () => {
+      const maplibregl = await import("maplibre-gl");
+      if (cancelled || !mapEl.current) return;
+      // the bundler can't resolve MapLibre's worker URL; we serve the pinned worker file ourselves
+      maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+      const first = homes.find(placed);
+      try {
+        map = new maplibregl.Map({
+          container: mapEl.current,
+          style: STYLE_URL,
+          center: first ? [first.lng, first.lat] : [PHILLY.lng, PHILLY.lat],
+          zoom: first ? 16.8 : 13.5,
+          pitch: 62,
+          bearing: bearingFor(0),
+          maxPitch: 78,
+          canvasContextAttributes: { antialias: true },
+          attributionControl: { compact: true },
+          fadeDuration: 300,
+        });
+      } catch {
+        fail();
+        return;
+      }
+      const mm = map;
+      mapRef.current = mm;
+      mm.on("error", (e: any) => {
+        // a missing tile, sprite or glyph is fine; a style that never arrives is not
+        if (!loaded && !/tile|sprite|glyph|font/i.test(String(e?.error?.message || e?.error || ""))) fail();
+      });
+      mm.on("load", () => {
+        const map = mm;
+        loaded = true;
+        clearTimeout(timer);
+        // flat footprints → real extruded buildings, warm stone in low sun
+        for (const id of ["building", "building-top", "building_top"]) if (map.getLayer(id)) map.removeLayer(id);
+        const labelLayer = map.getStyle().layers?.find((l: any) => l.type === "symbol" && l.layout?.["text-field"])?.id;
+        if (map.getSource("openmaptiles")) map.addLayer(
+          {
+            id: "ll-buildings",
+            type: "fill-extrusion",
+            source: "openmaptiles",
+            "source-layer": "building",
+            minzoom: 13,
+            paint: {
+              "fill-extrusion-color": [
+                "interpolate", ["linear"], ["coalesce", ["get", "render_height"], 9],
+                0, "#f7f1e6", 12, "#efe4d2", 35, "#e2d3bb", 90, "#cfbfa4", 200, "#b8a98f",
+              ],
+              "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.6, ["coalesce", ["get", "render_height"], 9]],
+              "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.6, ["coalesce", ["get", "render_min_height"], 0]],
+              "fill-extrusion-opacity": 0.96,
+              "fill-extrusion-vertical-gradient": true,
+            },
+          } as any,
+          labelLayer,
+        );
+        try {
+          (map as any).setLight({ anchor: "viewport", color: "#fff4dc", intensity: 0.45, position: [1.4, 70, 55] });
+          (map as any).setSky({
+            "sky-color": "#7fbcf5",
+            "horizon-color": "#eaf3ff",
+            "fog-color": "#ffffff",
+            "sky-horizon-blend": 0.55,
+            "horizon-fog-blend": 0.7,
+            "fog-ground-blend": 0.85,
+            "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 10, 1, 14, 0.6],
+          });
+        } catch {
+          /* older style spec: no sky, still fine */
+        }
+        setReady(true);
+      });
+      for (const ev of ["dragstart", "rotatestart", "pitchstart", "zoomstart", "wheel"] as const) mm.on(ev, touch);
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      for (const m of markersRef.current) m.remove();
+      markersRef.current = [];
+      map?.remove();
+      mapRef.current = null;
+      setReady(false);
+    };
+    // homes is read once at init; markers/camera have their own effects
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, touch]);
+
+  // gold pins on the real blocks
+  useEffect(() => {
+    if (engine !== "maplibre" || !ready || !mapRef.current) return;
+    let alive = true;
+    (async () => {
+      const maplibregl = await import("maplibre-gl");
+      if (!alive || !mapRef.current) return;
+      for (const m of markersRef.current) m.remove();
+      markersRef.current = homes.map((h, i) => {
+        if (!placed(h)) return null;
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "ll-pin";
+        el.dataset.index = String(i);
+        el.setAttribute("aria-label", `${h.address} — ${h.price}`);
+        el.innerHTML = `<span class="ll-pin-price font-display">${h.price || h.address}</span><span class="ll-pin-dot"></span>`;
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          go(i);
+          touch();
+        });
+        el.classList.toggle("is-active", i === indexRef.current);
+        return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([h.lng, h.lat]).addTo(mapRef.current!);
+      }).filter(Boolean) as MLMarker[];
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [engine, ready, homes, go, touch]);
+
+  useEffect(() => {
+    for (const m of markersRef.current) {
+      const el = m.getElement();
+      el.classList.toggle("is-active", el.dataset.index === String(index));
+    }
+  }, [index, ready]);
+
+  // camera: fly to the focused listing, then orbit it slowly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (engine !== "maplibre" || !ready || !map) return;
+    const h = homes[index];
+    const target = placed(h)
+      ? { center: [h.lng, h.lat] as [number, number], zoom: h.kind === "mixed" ? 17.1 : 17.4, pitch: 64 }
+      : { center: [PHILLY.lng, PHILLY.lat] as [number, number], zoom: 14.2, pitch: 58 };
+    const bearing = bearingFor(index);
+    if (reduceMotion) map.jumpTo({ ...target, bearing });
+    else map.flyTo({ ...target, bearing, speed: 0.55, curve: 1.45, essential: true });
+    let raf = 0;
+    let orbiting = false;
+    const onEnd = () => {
+      orbiting = true;
+    };
+    map.once("moveend", onEnd);
+    const tick = () => {
+      if (orbiting && touring && !map.isMoving()) map.setBearing(map.getBearing() + 0.035);
+      raf = requestAnimationFrame(tick);
+    };
+    if (!reduceMotion) raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      map.off("moveend", onEnd);
+    };
+  }, [engine, ready, index, homes, reduceMotion, touring]);
+
+  /* ---------- engine: Google Photorealistic 3D (when a key is configured) ---------- */
+  useEffect(() => {
+    if (engine !== "google" || !GOOGLE_KEY) return;
+    let cancelled = false;
+    const fail = () => {
+      if (cancelled) return;
+      cancelled = true;
+      setEngine("maplibre");
+    };
+    const timer = setTimeout(fail, LOAD_TIMEOUT);
+    const host = mapEl.current;
+    (async () => {
+      try {
+        if (!window.google?.maps?.importLibrary) {
+          await new Promise<void>((res, rej) => {
+            const s = document.createElement("script");
+            s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&v=alpha&libraries=maps3d&loading=async`;
+            s.async = true;
+            s.onload = () => res();
+            s.onerror = () => rej(new Error("maps script"));
+            document.head.appendChild(s);
+          });
+        }
+        const lib = await window.google.maps.importLibrary("maps3d");
+        if (cancelled || !host) return;
+        const first = homes.find(placed);
+        const m = new lib.Map3DElement({
+          center: first ? { lat: first.lat, lng: first.lng, altitude: 0 } : { ...PHILLY, altitude: 0 },
+          range: 320,
+          tilt: 66,
+          heading: bearingFor(0),
+          mode: lib.MapMode?.HYBRID ?? "HYBRID",
+          defaultUIDisabled: true,
+        });
+        m.style.width = "100%";
+        m.style.height = "100%";
+        m.addEventListener("gmp-error", fail);
+        for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
+        homes.forEach((h, i) => {
+          if (!placed(h)) return;
+          const mk = new lib.Marker3DInteractiveElement({
+            position: { lat: h.lat, lng: h.lng, altitude: 2 },
+            altitudeMode: "RELATIVE_TO_GROUND",
+            extruded: true,
+            label: h.price || h.address,
+          });
+          mk.addEventListener("gmp-click", () => {
+            go(i);
+            touch();
+          });
+          m.append(mk);
+        });
+        host.replaceChildren(m);
+        g3dRef.current = m;
+        clearTimeout(timer);
+        setReady(true);
+      } catch {
+        fail();
+      }
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      g3dRef.current = null;
+      host?.replaceChildren();
+      setReady(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, touch]);
+
+  useEffect(() => {
+    const m = g3dRef.current;
+    if (engine !== "google" || !ready || !m) return;
+    const h = homes[index];
+    const center = placed(h) ? { lat: h.lat, lng: h.lng, altitude: 0 } : { ...PHILLY, altitude: 0 };
+    const camera = { center, tilt: placed(h) ? 67 : 55, range: placed(h) ? 230 : 2600, heading: bearingFor(index) };
+    let orbit: (() => void) | null = null;
+    if (reduceMotion) {
+      Object.assign(m, camera);
+    } else {
+      m.flyCameraTo({ endCamera: camera, durationMillis: 2800 });
+      orbit = () => {
+        if (touring) m.flyCameraAround({ camera, durationMillis: 90000, rounds: 1 });
+      };
+      m.addEventListener("gmp-animationend", orbit, { once: true });
+    }
+    return () => {
+      if (orbit) m.removeEventListener("gmp-animationend", orbit);
+      try {
+        m.stopCameraAnimation?.();
+      } catch {
+        /* no animation running */
+      }
+    };
+  }, [engine, ready, index, homes, reduceMotion, touring]);
+
+  /* ---------- actions ---------- */
+  function launch(h: SeedHome) {
+    setLaunching(true);
+    setPrefill(seedToListing(h));
+    router.push("/plan");
+  }
+
+  if (engine === "photo") return <HomesHero />;
+
+  const pos = String(index + 1).padStart(2, "0");
+  const total = String(n).padStart(2, "0");
+  const engineNote = engine === "google" ? "Google Photorealistic 3D" : "OpenStreetMap buildings · OpenFreeMap";
+
+  return (
+    <section className="city-stage relative h-[88svh] min-h-[640px] w-full overflow-hidden" aria-label="Your listings in the city">
+      {/* the real city */}
+      <div ref={mapEl} className="absolute inset-0" aria-hidden="true" />
+      {!ready && (
+        <div className="city-loading pointer-events-none absolute inset-0 grid place-items-center">
+          <div className="flex items-center gap-3 rounded-full bg-white/80 px-4 py-2 text-sm font-semibold text-[var(--navy)] shadow-sm backdrop-blur">
+            <AtlasOrb size={18} speaking />
+            Flying to {home.address}…
+          </div>
+        </div>
+      )}
+      {/* legibility: soft white at the edges, never over the heart of the block */}
+      <div className="city-shade pointer-events-none absolute inset-0 z-[2]" />
+
+      {n > 1 && (
+        <>
+          <Arrow dir="prev" onClick={() => { go(index - 1); touch(); }} />
+          <Arrow dir="next" onClick={() => { go(index + 1); touch(); }} />
+        </>
+      )}
+
+      <div className="pointer-events-none relative z-[3] mx-auto flex h-full w-full max-w-6xl flex-col justify-between px-4 pb-4 pt-4 sm:px-8 sm:pb-7 sm:pt-6">
+        {/* top */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="pointer-events-auto max-w-md">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/80 px-3 py-1.5 shadow-sm backdrop-blur">
+              <AtlasOrb size={18} />
+              <span className="text-xs font-semibold text-[var(--navy)]">Meet Atlas, your listing marketer</span>
+            </div>
+            <h1 className="font-display mt-3 text-[1.15rem] font-bold leading-snug text-[var(--ink)] drop-shadow-[0_1px_0_rgba(255,255,255,0.8)] sm:text-[1.45rem]">
+              Your listings, launched like you&rsquo;ve got a marketing team.
+            </h1>
+          </div>
+          <div className="hidden shrink-0 items-center gap-3 rounded-full bg-white/70 px-3 py-1.5 backdrop-blur sm:flex" aria-hidden="true">
+            <span className="font-display text-sm font-bold tabular-nums text-[var(--navy)]">{pos}</span>
+            <span className="h-px w-10 bg-[var(--gold)]" />
+            <span className="font-display text-sm font-bold tabular-nums text-[var(--navy)]/50">{total}</span>
+          </div>
+        </div>
+
+        {/* bottom: listing + its photography */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
+          <div key={home.id} className="rise pointer-events-auto min-w-0 flex-1">
+            <div className="flex items-stretch gap-3 rounded-2xl border border-white/70 bg-white/85 p-3 shadow-[0_24px_60px_-28px_rgba(11,37,89,0.55)] backdrop-blur-md sm:gap-4 sm:p-5 lg:max-w-[560px]">
+              {photo && (
+                <button
+                  type="button"
+                  onClick={() => setShot((s) => (s + 1) % Math.max(photos.length, 1))}
+                  className="relative h-[84px] w-[112px] shrink-0 overflow-hidden rounded-xl bg-[var(--navy)] lg:hidden"
+                  aria-label="Next photo of this listing"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxy / user photo */}
+                  <img src={photo} alt="" className="h-full w-full object-cover" onError={() => setBroken((b) => ({ ...b, [photo]: true }))} />
+                </button>
+              )}
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--royal)] sm:text-[11px]">
+                  Your listing · {home.area}
+                </p>
+                <h2 className="font-display mt-1 truncate text-[1.6rem] font-extrabold leading-[1.02] tracking-tight text-[var(--ink)] sm:text-[2.4rem] lg:text-[2.9rem]">
+                  {home.address}
+                </h2>
+                <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span className="font-display text-xl font-extrabold text-[var(--navy)] sm:text-2xl">{home.price}</span>
+                  <span className="text-[13px] text-[var(--muted)] sm:text-[15px]">{home.meta}</span>
+                </p>
+                {home.sourceNote && <p className="mt-1 hidden text-[11px] text-[var(--muted)] sm:block">{home.sourceNote}</p>}
+                <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4 sm:gap-3">
+                  <button
+                    type="button"
+                    onClick={() => launch(home)}
+                    disabled={launching}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--gold)] px-4 py-2.5 text-[14px] font-bold text-[var(--navy)] shadow-[0_12px_30px_-12px_rgba(245,183,0,0.9)] transition hover:brightness-105 active:scale-[.98] disabled:opacity-70 sm:w-auto sm:px-5 sm:py-3 sm:text-[15px]"
+                  >
+                    <AtlasOrb size={20} speaking={launching} />
+                    {launching ? "Opening Atlas…" : "Launch this listing's campaign"}
+                  </button>
+                  <Link
+                    href="/plan"
+                    className="hidden rounded-xl border border-[var(--navy)]/15 bg-white px-4 py-3 text-center text-[15px] font-semibold text-[var(--navy)] transition hover:bg-[var(--paper)] sm:inline-block"
+                  >
+                    Plan a new listing
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* photography card (desktop) */}
+          {photo && (
+            <div key={`card-${home.id}`} className="rise pointer-events-auto hidden w-[400px] shrink-0 lg:block">
+              <div className="overflow-hidden rounded-2xl border border-white/70 bg-white/85 p-2 shadow-[0_30px_70px_-30px_rgba(11,37,89,0.6)] backdrop-blur-md">
+                <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[var(--navy)]">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxy / user photo */}
+                  <img
+                    key={photo}
+                    src={photo}
+                    alt={`${home.address}, ${home.area}`}
+                    fetchPriority="high"
+                    className={`absolute inset-0 h-full w-full object-cover ${reduceMotion ? "" : "hero-drift"}`}
+                    onError={() => setBroken((b) => ({ ...b, [photo]: true }))}
+                  />
+                  <span className="absolute left-3 top-3 rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-bold text-[var(--navy)] backdrop-blur">
+                    Listing photo {Math.min(shot + 1, photos.length)} of {photos.length}
+                  </span>
+                </div>
+                {photos.length > 1 && (
+                  <div className="mt-2 flex gap-1.5 overflow-x-auto" aria-label="Photos of this listing">
+                    {photos.map((p, i) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setShot(i)}
+                        aria-label={`Photo ${i + 1}`}
+                        aria-pressed={i === shot}
+                        className={`relative h-[46px] w-[62px] shrink-0 overflow-hidden rounded-lg border transition ${
+                          i === shot ? "border-[var(--gold)] ring-2 ring-[var(--gold)]/40" : "border-black/10 opacity-75 hover:opacity-100"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxy / user photo */}
+                        <img src={p} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {n > 1 && (
+          <div className="pointer-events-auto mt-3 flex items-center gap-1.5" aria-label="Listings">
+            {homes.map((h, i) => (
+              <button
+                key={h.id}
+                type="button"
+                aria-label={`${h.address} (listing ${i + 1} of ${n})`}
+                aria-current={i === index}
+                onClick={() => { go(i); touch(); }}
+                className="h-[4px] flex-1 overflow-hidden rounded-full bg-[var(--navy)]/20"
+              >
+                <span
+                  key={`${index}-${shot}-${touring}`}
+                  className="block h-full origin-left bg-[var(--gold)]"
+                  style={{
+                    transform: i < index || (i === index && !touring) ? "scaleX(1)" : "scaleX(0)",
+                    animation: i === index && touring && ready ? `heroFill ${AUTO_MS}ms linear forwards` : undefined,
+                  }}
+                />
+              </button>
+            ))}
+            <span className="ml-2 hidden shrink-0 text-[10px] font-medium text-[var(--navy)]/60 sm:block">{engineNote}</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Arrow({ dir, onClick }: { dir: "prev" | "next"; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={dir === "prev" ? "Previous listing" : "Next listing"}
+      onClick={onClick}
+      className={`absolute top-[27%] z-[4] grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/80 bg-white/80 text-[var(--navy)] shadow-sm backdrop-blur transition hover:bg-white sm:top-1/2 sm:h-12 sm:w-12 ${
+        dir === "prev" ? "left-4" : "right-4"
+      }`}
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={dir === "prev" ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
+      </svg>
+    </button>
+  );
+}
