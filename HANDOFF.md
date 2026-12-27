@@ -17,9 +17,11 @@ origin of the project through the current state and what we're continuing._
   (intake → generate → campaign calendar, with edit/regenerate/save/export) runs end‑to‑end on
   the public link with **no login**, including a no‑API‑key fallback so it always works for a judge.
 - **Hero history (Dec 27):** v1 three.js ring → v2 three.js sunny city → both rejected by Carlos as
-  cartoonish / not real. **v3 (current): full‑bleed real listing photography**, premium type, gold
-  accents, swipe between listings, tap to launch. Direction from here: keep it *real* (his photos,
-  Street View, MLS facts) and premium — no illustration. §6 below is kept as the original brief.
+  cartoonish / not real. v3 full‑bleed photography → rejected too: it dropped the 3D city he wanted and
+  the photos looked soft. **v4 (current): the real 3D city** — MapLibre over real OpenStreetMap streets
+  and building footprints (Google Photorealistic 3D when a Maps key is set), camera flying between his
+  listings, their 1536px photos in a card. Direction: *real and premium*, 3D kept, no illustration.
+  §6 below is kept as the original brief.
 - **Two inspiration artifacts** Carlos gave us are in §7.
 
 ---
@@ -69,18 +71,23 @@ award, or review, and never targets or describes the audience by a protected cla
 A complete Next.js app. Routes and pieces:
 
 **Routes**
-- `/` — landing. **Hero v3 (Dec 27, late): full‑bleed listing photography.** `components/homes-hero.tsx`
-  shows the focused listing's own photo full‑screen with a slow cinematic drift, the address in large
-  display type, the price in gold, MLS attribution, and "Launch this listing's campaign" (pre‑fills
-  `/plan`). Swipe / arrows / ← → move between listings; a filmstrip switches the listing's photos; thin
-  gold progress bars auto‑advance when idle (off with reduced motion). Saved campaigns appear first as
-  the agent's own listings. No WebGL, no illustration — Carlos rejected the earlier 3D city as
-  cartoonish; v1 (ring) and v2 (boulevard) are in git history only. Then the 3‑step "how it works"
-  flow and the Fair‑Housing trust line.
+- `/` — landing. **Hero v4 (Dec 27, night): the real 3D city.** `components/city-hero.tsx` fills the
+  viewport with a 3D map of the real Philadelphia (MapLibre GL + OpenFreeMap tiles = OpenStreetMap
+  streets and building footprints, extruded and lit by a low sun). The camera flies to the focused
+  listing's actual block and slowly orbits it; gold price pins mark every listing; a glass card carries
+  the address, price, MLS attribution and "Launch this listing's campaign" (pre‑fills `/plan`); a photo
+  card shows the listing's own 1536px photography with a filmstrip. Arrows / ← → / pins / progress bar
+  move between listings; the tour auto‑advances when idle and pauses while the user drives the map.
+  With `NEXT_PUBLIC_GOOGLE_MAPS_KEY` set the engine is Google Photorealistic 3D (aerial photography);
+  without WebGL/tiles it falls back to the photography hero (`homes-hero.tsx`). Then the 3‑step "how
+  it works" flow and the Fair‑Housing trust line.
 - `/api/photo` — same‑origin image proxy (WebGL textures need same origin). `?id=<key>` serves one
   of the allow‑listed Zillow CDN photos of **Carlos's own listings** (`PHOTO_SOURCES` in
-  `lib/homes.ts`); `?address=` serves Google Street View Static **only when `GOOGLE_MAPS_API_KEY`**
-  is set in Vercel env (metadata check first, so no grey "no imagery" tiles). Anything else → 404 and
+  `lib/homes.ts`) at the largest size the CDN has (tries `uncropped_scaled_within_1536_1152` →
+  `cc_ft_1536` → … and reports the winner in `X-Photo-Variant`); `?address=` serves Google Street View
+  Static **only when `GOOGLE_MAPS_API_KEY` or `NEXT_PUBLIC_GOOGLE_MAPS_KEY`** is set in Vercel env
+  (metadata check first, so no grey "no imagery" tiles; the site is sent as Referer so a
+  referrer‑restricted key works). Anything else → 404 and
   the client draws a navy/gold placeholder card, so the page never breaks without photos.
 - `/plan` — conversational intake with Atlas. Two modes: AI chat (when a key is set) and a scripted
   guided mode (no key). Includes **browser voice**: Atlas reads replies aloud (speechSynthesis) and
@@ -116,9 +123,15 @@ A complete Next.js app. Routes and pieces:
 **components/**
 - `brand.tsx` — `AtlasOrb` (an animated gradient orb that **visibly pulses while she speaks**),
   `Header`, `Logo`. Back‑compat alias `AtlasAvatar = AtlasOrb`.
-- `homes-hero.tsx` — the photography hero: background `<img>` layers per listing (crossfade + drift),
-  legibility shade, copy block, filmstrip, progress bars, swipe/keyboard/auto‑advance, `onError` →
-  gradient fallback per photo.
+- `city-hero.tsx` — the real‑city hero: MapLibre engine (style, extruded `ll-buildings` layer, sky, light,
+  pins as `Marker`s, flyTo + orbit), Google photoreal engine (`gmp-map-3d` via `importLibrary("maps3d")`,
+  `flyCameraTo` + `flyCameraAround`, `Marker3DInteractiveElement`s), shared overlay (listing card, photo
+  card, arrows, progress bars), fallbacks (`photo` engine = `HomesHero`).
+- `homes-hero.tsx` — the photography hero (v3), now the fallback: background `<img>` layers per listing
+  (crossfade + drift), copy block, filmstrip, progress bars, swipe/keyboard/auto‑advance.
+- `public/maplibre/maplibre-gl-worker.mjs` — MapLibre's web worker, served by us (`setWorkerUrl`), because
+  Turbopack can't resolve the worker URL inside the package. Re‑copy it from
+  `node_modules/maplibre-gl/dist/` whenever `maplibre-gl` is upgraded.
 - (`live-homes.tsx` 2D night hero and `homes-world.tsx` three.js city were both rejected and removed — git history only.)
 
 **Styling:** `app/globals.css` holds the navy/gold tokens, Atlas orb keyframes, and reduced‑motion
@@ -242,7 +255,14 @@ as code to drop in.**
 - [x] Immersive 3D hero built, core flow intact (tap a home → pre‑filled planner → campaign; tested desktop + phone).
 - [x] v2: sunny city boulevard, real listing photos via `/api/photo`, optional photo on `/plan` + `/campaign`.
 - [x] v3: hero rebuilt as full‑bleed real photography after Carlos called the 3D city cartoonish.
-- [ ] (Optional) `GOOGLE_MAPS_API_KEY` in Vercel env (Street View Static API enabled) → every address gets a photo.
+- [x] v4: the real 3D city (MapLibre + OpenStreetMap buildings), 1536px photos, Google photoreal engine wired.
+- [x] Atlas face + voice: `public/atlas-greeting.mp4` bubble in the hero and on /plan; ElevenLabs ConvAI
+      widget ("Talk to Atlas", public agent id) on / and /plan. Widget look/text beyond the HTML attributes
+      is set in the ElevenLabs dashboard → agent → Widget tab.
+- [ ] (Optional, big upgrade) `NEXT_PUBLIC_GOOGLE_MAPS_KEY` in Vercel env — a Google Maps Platform key with
+      **Maps JavaScript API** (Photorealistic 3D) and **Street View Static API** enabled, HTTP‑referrer
+      restricted to the Vercel domains → the hero becomes Google's photoreal 3D city and every address gets
+      a Street View photo. Unverified until a key exists: the Google engine code path has not been run.
 - [ ] Opens in incognito with **no login**; works on a phone.
 - [ ] `npm run build` green; deployed to production.
 - [ ] (Optional) live AI key set in Vercel env.

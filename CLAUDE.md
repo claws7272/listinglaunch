@@ -25,13 +25,25 @@ and judging are in `docs/hackathon-knowledge.md`.
 
 ## Stack
 Next.js 16.5.3 (App Router, Turbopack) · React 19.3.1 · Tailwind CSS v4 · TypeScript 5 · Node 22.
-Hero (`components/homes-hero.tsx`, client component, no WebGL): the focused listing's own photo
-full‑bleed with a slow drift, large display type, gold price, one‑tap launch; swipe/arrows/keys move
-between listings. Photos come through the same‑origin proxy `app/api/photo/route.ts`: allow‑listed
-Zillow photos of Carlos's own listings (`PHOTO_SOURCES` in `lib/homes.ts`) and Google Street View for
-any address when `GOOGLE_MAPS_API_KEY` is set (Vercel env only, never in code). A listing with no photo
-gets a quiet navy/gold gradient. Carlos rejected the earlier illustrated 3D city (three.js) as
-cartoonish — it lives in git history (commit 8574e45 and earlier), don't bring it back.
+Hero v4 (`components/city-hero.tsx`, client component): the agent's listings pinned in the **real 3D
+city**. MapLibre GL over OpenFreeMap vector tiles (OpenStreetMap data, no key): real streets and extruded
+building footprints under a low sun, the camera flies from listing to listing and orbits each block, gold
+price pins sit on the real coordinates (`lat`/`lng` in `lib/homes.ts`), and the focused listing's own
+photography sits in a card with a filmstrip. When `NEXT_PUBLIC_GOOGLE_MAPS_KEY` is set (Vercel env only)
+the engine switches to **Google Photorealistic 3D** (aerial photography of the actual blocks). If WebGL or
+the tiles are unavailable it falls back to the photography hero (`components/homes-hero.tsx`), so the
+campaign flow always has a front door. MapLibre's worker is served from `public/maplibre/` because the
+bundler can't resolve its URL. Photos come through the same-origin proxy `app/api/photo/route.ts`:
+allow-listed Zillow photos of Carlos's own listings (`PHOTO_SOURCES`), served at the largest variant the
+CDN has (1536px, reported in `X-Photo-Variant`), and Google Street View for any address when a Maps key is
+set. Carlos's bar for the hero: **real and premium** — real streets, real photos, real facts. The earlier
+illustrated three.js city (commit 8574e45 and earlier) was rejected as cartoonish; don't bring it back.
+**Atlas has a face and a voice** (`components/atlas.tsx`): `public/atlas-greeting.mp4` is her 8-second
+on-camera greeting (committed, 720p, served same-origin; `atlas-greeting.jpg` is the poster) shown as a
+round bubble in the hero chip and the /plan Atlas bar (muted loop, tap to hear, orb fallback). `AtlasVoice`
+renders the ElevenLabs Conversational AI widget (`<elevenlabs-convai>`, script loaded once in
+`app/layout.tsx` from unpkg) on `/` and `/plan` with the PUBLIC agent id `agent_1401mawm4qkjefysm7zq3qgz2veb`
+— no key, nothing secret. If the script never loads the element is inert and the text intake carries on.
 
 ## Run locally
 ```bash
