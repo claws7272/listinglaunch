@@ -97,3 +97,55 @@ body {
   .orb-core, .orb-speaking .orb-core, .orb-ring, .orb-speaking .orb-ring,
   .rise, .typing-dot { animation: none !important; }
 }
+
+/* ---- Immersive homes world (hero): a sunny sky behind the WebGL city ---- */
+.hero-sky {
+  background:
+    linear-gradient(180deg, #3f7df0 0%, #6f9ef6 22%, #a9c7ff 48%, #dbe7ff 72%, #eef3ff 100%);
+}
+.hero-sun {
+  background:
+    radial-gradient(38% 34% at 72% 30%, rgba(255, 236, 170, 0.75) 0%, rgba(255, 212, 84, 0.28) 40%, rgba(255, 212, 84, 0) 70%),
+    radial-gradient(90% 30% at 50% 72%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 70%);
+}
+.home-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px 7px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px -14px rgba(11, 37, 89, 0.5);
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.home-label:hover { filter: brightness(1.03); }
+.home-label[data-selected="true"] {
+  background: var(--navy);
+  border-color: var(--gold);
+  color: #fff;
+}
+.home-label__price {
+  font-family: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--royal);
+}
+.home-label[data-selected="true"] .home-label__price { color: var(--gold-soft); }
+.home-label__addr {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.8;
+}

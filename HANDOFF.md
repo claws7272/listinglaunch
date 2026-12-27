@@ -69,9 +69,21 @@ award, or review, and never targets or describes the audience by a protected cla
 A complete Next.js app. Routes and pieces:
 
 **Routes**
-- `/` — landing. Currently has an **immersive hero** (a 2D canvas "live homes over a night
-  skyline" — **Carlos rejected this; it's to be replaced with the full 3D version**, see §6),
-  plus a 3‑step "how it works" flow and a Fair‑Housing trust line.
+- `/` — landing. **Sunny city boulevard hero (v2, Dec 27 evening):** `components/homes-hero.tsx` +
+  `components/homes-world.tsx` — a three.js / React Three Fiber world in the blue + gold brand. A
+  stylised sunlit Philadelphia boulevard (instanced towers with a window shader, trees, gold curb
+  lines, sun, clouds, gold dust) that you *travel through*: drag/swipe/arrows slide the city past a
+  fixed camera and the next listing arrives (auto‑advances when idle). Listings hang over the street
+  as glass cards with gold frames showing **real listing photos** (sparkle ring on the focused one).
+  Tap the focused card / its price label / "Launch this listing's campaign" → pre‑fills `/plan`.
+  Saved campaigns appear in the world as the agent's own listings. Falls back to tappable photo
+  cards with no WebGL, pauses when scrolled offscreen, honors reduced motion. Then the 3‑step
+  "how it works" flow and the Fair‑Housing trust line.
+- `/api/photo` — same‑origin image proxy (WebGL textures need same origin). `?id=<key>` serves one
+  of the allow‑listed Zillow CDN photos of **Carlos's own listings** (`PHOTO_SOURCES` in
+  `lib/homes.ts`); `?address=` serves Google Street View Static **only when `GOOGLE_MAPS_API_KEY`**
+  is set in Vercel env (metadata check first, so no grey "no imagery" tiles). Anything else → 404 and
+  the client draws a navy/gold placeholder card, so the page never breaks without photos.
 - `/plan` — conversational intake with Atlas. Two modes: AI chat (when a key is set) and a scripted
   guided mode (no key). Includes **browser voice**: Atlas reads replies aloud (speechSynthesis) and
   a **press‑to‑talk mic** (SpeechRecognition), both free, feature‑detected, degrade gracefully.
@@ -91,21 +103,29 @@ A complete Next.js app. Routes and pieces:
 - `edit` — AI rewrite of a single post; falls back to a deterministic variant.
 
 **lib/**
+- `homes.ts` — `SEED_HOMES` (the four real listings + a 3D `kind`) and `seedToListing()` for the planner pre‑fill.
 - `types.ts` — `Channel`, `Listing`, `Post`, `Campaign`, `MarketFact`, `EMPTY_LISTING`.
 - `atlas.ts` — `ATLAS_SYSTEM` (persona + Fair‑Housing refuse line), `COPY_FRAMEWORK`, `INTAKE_FIELDS`.
 - `llm.ts` — provider‑flexible LLM: Anthropic (`ANTHROPIC_API_KEY`, default `claude-3-5-sonnet-latest`)
   or OpenAI (`OPENAI_API_KEY`, default `gpt-4o-mini`), `LLM_MODEL` override. Uses `fetch`, no SDK.
 - `generator.ts` — deterministic no‑AI campaign (a 14‑day cadence + copy templates for 7 post beats).
 - `edit-fallback.ts` — deterministic single‑post "regenerate".
-- `store.ts` — localStorage helpers (list/get/save/delete campaigns, draft handoff between pages).
+- `store.ts` — localStorage helpers (list/get/save/delete campaigns, draft handoff between pages,
+  `setPrefill`/`takePrefill` for hero → planner).
 - `market.ts` — deterministic, Fair‑Housing‑safe "Market Signals" readout from the listing.
 - `voice.ts` — browser speech (speak + listen), feature‑detected.
 
 **components/**
 - `brand.tsx` — `AtlasOrb` (an animated gradient orb that **visibly pulses while she speaks**),
   `Header`, `Logo`. Back‑compat alias `AtlasAvatar = AtlasOrb`.
-- `live-homes.tsx` — the **2D canvas night‑scene hero. REPLACE THIS** with the 3D world (§6). The
-  landing page (`app/page.tsx`) imports it; swap it there.
+- `homes-hero.tsx` — client wrapper for the 3D hero: swipe/drag/arrow travel, index state, DOM price
+  labels projected from the scene, bottom glass panel (headline, focused listing, photo strip, launch
+  button), lazy load, no‑WebGL fallback, offscreen pause.
+- `homes-world.tsx` — the three.js scene (R3F + drei): fixed camera + sliding `World` group, instanced
+  city (custom ShaderMaterial with sunlit faces, gold windows, manual fog), trees, street, sun/cloud
+  sprites, gold `Dust`, photo `Card`s (`usePhotoTexture` cover‑fit + canvas placeholder), `Sparkle`
+  ring, `framing()` per aspect (phone / tablet / desktop).
+- (`live-homes.tsx`, the rejected 2D night hero, was removed in the 3D commit — it's in git history.)
 
 **Styling:** `app/globals.css` holds the navy/gold tokens, Atlas orb keyframes, and reduced‑motion
 rules. `app/layout.tsx` loads the fonts via a runtime `<link>`.
@@ -140,9 +160,14 @@ auto‑detects which provider is present. **Never put the key in code or in chat
 
 ---
 
-## 6. What we're continuing — the immersive 3D "live homes" world
+## 6. The immersive 3D "live homes" world — SHIPPED (Dec 27, 2026)
 
-This is the whole reason Carlos moved the project to Claude Code: he wants a **genuinely ambitious,
+**Status:** built in Claude Code as a blend of directions 1 + 2 + 4 below: a bright blue + gold 3D world,
+the four listings as glass homes on floating navy pads, gold light‑dust, drag/swipe to orbit, tap to launch a
+pre‑filled campaign. The look is Claude's call under the deadline — Carlos can still steer it (see the
+"look" options below); the scene is self‑contained in `components/homes-world.tsx`.
+
+The original brief follows for context. Carlos wanted a **genuinely ambitious,
 full 3D / WebGL** experience, not a 2D canvas and not a "safe" version.
 
 **The vision:** the agent's listings appear as **live "homes" you can move around** in a beautiful
@@ -175,11 +200,16 @@ the strongest result fastest and run smoothly on phones; option **4** is the dre
 heaviest — good as a stretch once a solid version ships. His instinct leans toward the Getaway
 particle magic, so if time allows, push toward that polish.
 
-**Seed data for the homes** (his real listings, already used in the current hero):
-- 1910 Plymouth St — $265,000 — 3 bed / 1 bath · Row home · E. Mount Airy
-- 1840 Mohican St — $189,900 — 3 bed / 1 bath · Row home · Philadelphia
-- 2100 W 6th St — $155,000 — Single · Chester, PA
-- 4317 Lancaster Ave — $320,000 — Mixed‑use · Philadelphia
+**Seed data for the homes** (`lib/homes.ts`, checked against Zillow / Bright MLS on Dec 27, 2026):
+- 1910 Plymouth St — **$270,000** — 3 bed / 2.5 bath · Row home · West Oak Lane — Bright MLS
+  PAPH2696084, **listed by Carlos Laws, Philadelphia House.Com** → 6 real photos (plymouth‑1..6).
+- 1840 Mohican St — **$225,000** — 3 bed / 2 bath · Row home · East Germantown — Bright MLS
+  PAPH2696080, **listed by Carlos Laws** → 6 real photos (mohican‑1..6).
+- 2100 W 6th St — $155,000 — Single · Chester, PA — Zillow shows the listing removed Dec 8, 2026 and
+  has no real photos → Street View (needs key) or placeholder.
+- 4317 Lancaster Ave — $320,000 — Mixed‑use · Philadelphia — Zillow attributes this listing to another
+  brokerage (Action Commercial Group, $365,000 vacant lot), so **its photos were not used** →
+  Street View (needs key) or placeholder. Carlos should confirm this one is his before the demo.
 
 ---
 
@@ -214,7 +244,9 @@ as code to drop in.**
   (speak + press‑to‑talk), the Market Signals panel, the day‑spine campaign timeline.
 
 ### Ship checklist
-- [ ] Immersive 3D hero built (Carlos's chosen style), core flow intact.
+- [x] Immersive 3D hero built, core flow intact (tap a home → pre‑filled planner → campaign; tested desktop + phone).
+- [x] v2: sunny city boulevard, real listing photos via `/api/photo`, optional photo on `/plan` + `/campaign`.
+- [ ] (Optional) `GOOGLE_MAPS_API_KEY` in Vercel env (Street View Static API enabled) → every address gets a photo.
 - [ ] Opens in incognito with **no login**; works on a phone.
 - [ ] `npm run build` green; deployed to production.
 - [ ] (Optional) live AI key set in Vercel env.

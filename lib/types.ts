@@ -14,6 +14,7 @@ export interface Listing {
   goal: string; // "just listed" | "open house" | "price drop" | free text
   days: number; // campaign length in days
   channels: Channel[];
+  photoUrl?: string; // optional listing photo (URL or data URL) shown in the hero world and campaign
 }
 
 export interface Post {

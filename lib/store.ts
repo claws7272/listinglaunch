@@ -1,5 +1,5 @@
 "use client";
-import { Campaign } from "./types";
+import { Campaign, Listing } from "./types";
 
 const KEY = "listinglaunch.campaigns.v1";
 const DRAFT = "listinglaunch.draft.v1";
@@ -53,4 +53,22 @@ export function getDraft(): Campaign | undefined {
 
 export function newId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}
+
+// Pre-fill handoff from the hero world (tap a home) into the planner.
+const PREFILL = "listinglaunch.prefill.v1";
+export function setPrefill(p: Partial<Listing>) {
+  if (typeof window === "undefined") return;
+  sessionStorage.setItem(PREFILL, JSON.stringify(p));
+}
+export function takePrefill(): Partial<Listing> | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const s = sessionStorage.getItem(PREFILL);
+    if (!s) return undefined;
+    sessionStorage.removeItem(PREFILL);
+    return JSON.parse(s) as Partial<Listing>;
+  } catch {
+    return undefined;
+  }
 }

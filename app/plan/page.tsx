@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Header, AtlasOrb } from "@/components/brand";
 import { ALL_CHANNELS, Channel, EMPTY_LISTING, Listing } from "@/lib/types";
 import { INTAKE_FIELDS } from "@/lib/atlas";
-import { setDraft, newId } from "@/lib/store";
+import { setDraft, newId, takePrefill } from "@/lib/store";
 import {
   speak,
   stopSpeaking,
@@ -59,6 +59,7 @@ function coerceListing(c: Record<string, unknown>): Listing {
     goal: g("goal"),
     days: Number.isFinite(daysNum) && daysNum > 0 ? daysNum : 14,
     channels: parseChannels(c.channels),
+    photoUrl: g("photoUrl") || undefined,
   };
 }
 
@@ -91,6 +92,30 @@ export default function PlanPage() {
     primeVoices();
     setCanSpeak(speechSupported());
     setCanListen(recognitionSupported());
+
+    // A home tapped in the hero world arrives pre-filled: Atlas picks up from there.
+    const pre = takePrefill();
+    if (pre && pre.address) {
+      const seeded: Record<string, unknown> = {};
+      if (pre.address) seeded.address = pre.address;
+      if (pre.area) seeded.area = pre.area;
+      if (pre.price) seeded.price = pre.price;
+      if (pre.beds && pre.baths) seeded.bedsbaths = `${pre.beds} bed / ${pre.baths} bath`;
+      if (pre.propertyType) seeded.propertyType = pre.propertyType;
+      if (pre.photoUrl) seeded.photoUrl = pre.photoUrl;
+      setCollected(seeded);
+      setForm({ ...EMPTY_LISTING, ...pre });
+      const firstOpen = INTAKE_FIELDS.findIndex((f) => !seeded[f.key]);
+      const idx = firstOpen === -1 ? INTAKE_FIELDS.length - 1 : firstOpen;
+      setScriptIdx(idx);
+      const bits = [pre.price, seeded.bedsbaths as string | undefined, pre.propertyType].filter(Boolean).join(" · ");
+      setMessages([
+        {
+          role: "atlas",
+          text: `Great pick — ${pre.address}${pre.area ? ` in ${pre.area}` : ""}${bits ? ` (${bits})` : ""}. I've got those details down. ${INTAKE_FIELDS[idx].question}`,
+        },
+      ]);
+    }
     fetch("/api/health")
       .then((r) => r.json())
       .then((d) => setAiReady(Boolean(d.ai)))
@@ -168,7 +193,8 @@ export default function PlanPage() {
     const updated = { ...collected, [field.key]: userText };
     setCollected(updated);
     setMessages((m) => [...m, { role: "user", text: userText }]);
-    const nextIdx = scriptIdx + 1;
+    let nextIdx = scriptIdx + 1;
+    while (nextIdx < INTAKE_FIELDS.length && updated[INTAKE_FIELDS[nextIdx].key]) nextIdx++;
     if (nextIdx < INTAKE_FIELDS.length) {
       setScriptIdx(nextIdx);
       setMessages((m) => [...m, { role: "atlas", text: INTAKE_FIELDS[nextIdx].question }]);
@@ -386,6 +412,37 @@ function QuickForm({
         Standout features (comma-separated)
         <input className={field} value={form.features} onChange={(e) => set("features", e.target.value)} placeholder="Renovated kitchen, parking, big yard" />
       </label>
+      <div className={lbl}>
+        Listing photo <span className="font-normal text-[var(--muted)]">(optional — shows on your home page and campaign)</span>
+        <div className="mt-1 flex items-center gap-3">
+          {form.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- user-supplied photo, any host or data URL
+            <img src={form.photoUrl} alt="" className="h-14 w-[74px] shrink-0 rounded-lg border border-[var(--line)] object-cover" />
+          ) : (
+            <div className="grid h-14 w-[74px] shrink-0 place-items-center rounded-lg border border-dashed border-[var(--line)] text-[11px] font-semibold text-[var(--muted)]">
+              No photo
+            </div>
+          )}
+          <input
+            className={field}
+            value={form.photoUrl?.startsWith("data:") ? "" : form.photoUrl || ""}
+            onChange={(e) => set("photoUrl", e.target.value)}
+            placeholder="Paste a photo link…"
+          />
+          <label className="shrink-0 cursor-pointer rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 text-sm font-semibold text-[var(--royal)] transition hover:bg-[var(--paper)]">
+            Upload
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) shrinkPhoto(f).then((url) => set("photoUrl", url));
+              }}
+            />
+          </label>
+        </div>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={lbl}>
           Goal
@@ -449,4 +506,24 @@ function Mic({ pulsing }: { pulsing: boolean }) {
       <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
     </svg>
   );
+}
+
+/** Downscale an uploaded photo to a small JPEG data URL so it fits comfortably in localStorage. */
+function shrinkPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const max = 1024;
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * s);
+      c.height = Math.round(img.height * s);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
 }
