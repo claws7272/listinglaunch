@@ -331,6 +331,7 @@ export default function CityHero() {
     };
     // until the first frame is steady the clock is running; no tiles → MapLibre
     const timer = setTimeout(fail, GOOGLE_LOAD_TIMEOUT);
+    let tileWatch: PerformanceObserver | null = null;
     const host = mapEl.current;
     (async () => {
       try {
@@ -369,11 +370,34 @@ export default function CityHero() {
         m.style.height = "100%";
         m.addEventListener("gmp-error", fail);
         // only a steady, rendered frame counts as loaded (camera events fire even when nothing draws)
-        m.addEventListener("gmp-steadychange", (e: Event) => {
-          if (!(e as Event & { isSteady?: boolean }).isSteady) return;
+        // "loaded" = Google is drawing the scene: a steady frame, the end of the first camera flight,
+        // or (the earliest tell) 3D tile data streaming in. A steady frame alone can take a while when
+        // the camera is touring, so any of these lifts the shimmer and cancels the fallback clock.
+        let settledOnce = false;
+        const settle = () => {
+          if (cancelled || settledOnce) return;
+          settledOnce = true;
           clearTimeout(timer);
           setSteady(true);
+        };
+        m.addEventListener("gmp-steadychange", (e: Event) => {
+          if ((e as Event & { isSteady?: boolean }).isSteady) settle();
         });
+        m.addEventListener("gmp-animationend", settle, { once: true });
+        if (typeof PerformanceObserver !== "undefined") {
+          try {
+            const po = new PerformanceObserver((list) => {
+              if (list.getEntries().some((en) => /keyhole-pa\.googleapis\.com|maps\.googleapis\.com\/maps\/vt/.test(en.name))) {
+                po.disconnect();
+                setTimeout(settle, 2500); // let the first tiles paint before the shimmer lifts
+              }
+            });
+            po.observe({ type: "resource", buffered: true });
+            tileWatch = po;
+          } catch {
+            /* observer unsupported — the other signals still work */
+          }
+        }
         for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
         homes.forEach((h, i) => {
           if (!placed(h)) return;
@@ -402,6 +426,7 @@ export default function CityHero() {
       clearTimeout(timer);
       win.gm_authFailure = prevAuthFailure;
       console.error = prevConsoleError;
+      tileWatch?.disconnect();
       g3dRef.current = null;
       host?.replaceChildren();
       setReady(false);
@@ -422,7 +447,7 @@ export default function CityHero() {
     } else {
       m.flyCameraTo({ endCamera: camera, durationMillis: 2800 });
       orbit = () => {
-        if (touring) m.flyCameraAround({ camera, durationMillis: 90000, rounds: 1 });
+        if (touring) m.flyCameraAround({ camera, durationMillis: 90000, repeatCount: 1 });
       };
       m.addEventListener("gmp-animationend", orbit, { once: true });
     }
