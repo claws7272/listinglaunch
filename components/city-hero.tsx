@@ -319,17 +319,34 @@ export default function CityHero() {
     const win = window as unknown as { gm_authFailure?: () => void };
     const prevAuthFailure = win.gm_authFailure;
     win.gm_authFailure = fail;
+    // The 3D map does not call gm_authFailure or fire gmp-error for a refused key (wrong referrer,
+    // API not enabled): it paints an "Oops" overlay and logs one console.error. Watch for that.
+    const prevConsoleError = console.error;
+    console.error = (...args: unknown[]) => {
+      if (/Google Maps JavaScript API error/i.test(String(args[0]))) fail();
+      prevConsoleError(...args);
+    };
     // until the first frame is steady the clock is running; no tiles → MapLibre
     const timer = setTimeout(fail, LOAD_TIMEOUT);
     const host = mapEl.current;
     (async () => {
       try {
         if (!window.google?.maps?.importLibrary) {
+          // Google's loader defines importLibrary only once the API has booted, which is after the
+          // script's own onload — so wait for its callback instead of the script element.
           await new Promise<void>((res, rej) => {
+            const w = window as unknown as Record<string, unknown>;
+            const CB = "__llGoogleMapsReady";
+            const prev = w[CB] as (() => void) | undefined;
+            w[CB] = () => {
+              prev?.();
+              res();
+            };
+            if (document.querySelector("script[data-ll-maps]")) return; // already loading — the callback will fire
             const s = document.createElement("script");
-            s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&v=beta&libraries=maps3d&loading=async`;
+            s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&v=beta&libraries=maps3d&loading=async&callback=${CB}`;
             s.async = true;
-            s.onload = () => res();
+            s.dataset.llMaps = "1";
             s.onerror = () => rej(new Error("maps script"));
             document.head.appendChild(s);
           });
@@ -348,8 +365,10 @@ export default function CityHero() {
         m.style.width = "100%";
         m.style.height = "100%";
         m.addEventListener("gmp-error", fail);
-        const settled = () => clearTimeout(timer);
-        for (const ev of ["gmp-steadychange", "gmp-centerchange", "gmp-animationend"]) m.addEventListener(ev, settled, { once: true });
+        // only a steady, rendered frame counts as loaded (camera events fire even when nothing draws)
+        m.addEventListener("gmp-steadychange", (e: Event) => {
+          if ((e as Event & { isSteady?: boolean }).isSteady) clearTimeout(timer);
+        });
         for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
         homes.forEach((h, i) => {
           if (!placed(h)) return;
@@ -368,7 +387,8 @@ export default function CityHero() {
         host.replaceChildren(m);
         g3dRef.current = m;
         setReady(true);
-      } catch {
+      } catch (err) {
+        console.warn("[hero] Google 3D unavailable, using MapLibre:", err);
         fail();
       }
     })();
@@ -376,6 +396,7 @@ export default function CityHero() {
       cancelled = true;
       clearTimeout(timer);
       win.gm_authFailure = prevAuthFailure;
+      console.error = prevConsoleError;
       g3dRef.current = null;
       host?.replaceChildren();
       setReady(false);
