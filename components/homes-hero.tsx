@@ -1,77 +1,94 @@
 "use client";
 
 /**
- * HomesHero — client wrapper around the three.js boulevard.
- * Owns: swipe/drag → travel to the next listing, the focused-listing panel with
- * its photo strip and "launch" button, lazy loading, a no-WebGL fallback, and
- * pausing when offscreen. The homes are Carlos's seed listings plus any campaign
- * the agent has saved on this device.
+ * Hero: the agent's listings as full-bleed photography.
+ * The focused listing's own photo fills the viewport (slow cinematic drift), with the address,
+ * price and a one-tap "launch its campaign" over it. Swipe / arrows / keys move to the next listing;
+ * the filmstrip switches between the listing's photos. Nothing here is illustrated — if a listing has
+ * no photo yet, a quiet brand gradient stands in until one is added in the planner.
  */
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { AtlasOrb } from "@/components/brand";
 import { SEED_HOMES, homesFromCampaigns, seedToListing, type SeedHome } from "@/lib/homes";
 import { listCampaigns, setPrefill } from "@/lib/store";
-import { CARD_GAP, makeControl, type LabelEls, type WorldControl } from "@/components/homes-world";
 
-const HomesWorld = dynamic(() => import("@/components/homes-world"), {
-  ssr: false,
-  loading: () => <WorldLoading />,
-});
-
-function hasWebGL(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
+const AUTO_MS = 7500;
 
 export default function HomesHero() {
   const router = useRouter();
-  const [index, setIndex] = useState(0);
   const [mine, setMine] = useState<SeedHome[]>([]);
-  const [webgl, setWebgl] = useState<boolean | null>(null);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [isTouch, setIsTouch] = useState(false);
-  const [active, setActive] = useState(true);
-  const [launching, setLaunching] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const control = useRef<WorldControl>(makeControl());
-  const labelEls = useRef<LabelEls>({});
-  const drag = useRef<{ x: number; y: number; lastX: number; lastT: number; vel: number; moved: boolean } | null>(null);
-
   const homes = useMemo(() => [...mine, ...SEED_HOMES], [mine]);
-  const focused = homes[Math.min(index, homes.length - 1)];
+  const [index, setIndex] = useState(0);
+  const [shot, setShot] = useState(0); // which of the focused listing's photos is showing
+  const [broken, setBroken] = useState<Record<string, true>>({});
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [launching, setLaunching] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const lastInteract = useRef(0);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
 
   useEffect(() => {
-    // Browser capabilities and saved campaigns are only knowable after mount (this wrapper is server-rendered first).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setWebgl(hasWebGL());
-    setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    setIsTouch(window.matchMedia("(pointer: coarse)").matches);
-    try {
+    // client-only state (localStorage, media queries) is read after mount so SSR markup stays stable
+    const frame = requestAnimationFrame(() => {
       setMine(homesFromCampaigns(listCampaigns()));
-    } catch {
-      /* no saved campaigns */
-    }
-    control.current.lastInteract = performance.now();
-    const el = wrap.current;
-    if (!el || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(([e]) => setActive(e.isIntersecting), { threshold: 0.05 });
-    io.observe(el);
-    return () => io.disconnect();
+      setReduceMotion(mq.matches);
+    });
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onMq = () => setReduceMotion(mq.matches);
+    mq.addEventListener("change", onMq);
+    const onVis = () => setPaused(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelAnimationFrame(frame);
+      mq.removeEventListener("change", onMq);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, []);
 
-  function go(i: number) {
-    const n = homes.length;
-    setIndex(((i % n) + n) % n);
-    control.current.lastInteract = performance.now();
-  }
+  const home = homes[index] ?? homes[0];
+  const photos = useMemo(() => home.photos.filter((p) => !broken[p]), [home, broken]);
+  const photo = photos[Math.min(shot, Math.max(photos.length - 1, 0))];
+
+  const go = useCallback(
+    (i: number) => {
+      const n = homes.length;
+      setIndex(((i % n) + n) % n);
+      setShot(0);
+      lastInteract.current = performance.now();
+    },
+    [homes.length],
+  );
+
+  // auto-advance when idle (not with reduced motion, not while hidden or launching)
+  useEffect(() => {
+    if (reduceMotion || paused || launching || homes.length < 2) return;
+    const t = setTimeout(() => go(index + 1), AUTO_MS);
+    return () => clearTimeout(t);
+  }, [index, shot, reduceMotion, paused, launching, homes.length, go]);
+
+  // warm the next listing's first photo so the crossfade is instant
+  useEffect(() => {
+    const next = homes[(index + 1) % homes.length];
+    if (next?.photos[0]) {
+      const img = new Image();
+      img.src = next.photos[0];
+    }
+  }, [index, homes]);
+
+  // keyboard: ← → between listings (ignored while typing)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key === "ArrowRight") go(index + 1);
+      if (e.key === "ArrowLeft") go(index - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [index, go]);
 
   function launch(h: SeedHome) {
     setLaunching(true);
@@ -79,291 +96,196 @@ export default function HomesHero() {
     router.push("/plan");
   }
 
-  /* ---- drag / swipe → slide down the boulevard (vertical swipes still scroll the page) ---- */
+  /* swipe left/right between listings; vertical swipes still scroll the page */
   function onDown(e: RPointerEvent<HTMLDivElement>) {
     if (e.button !== undefined && e.button !== 0) return;
-    drag.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastT: performance.now(), vel: 0, moved: false };
-    control.current.lastInteract = performance.now();
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
   }
   function onMove(e: RPointerEvent<HTMLDivElement>) {
     const d = drag.current;
     if (!d) return;
-    const dx = e.clientX - d.x;
-    const dy = e.clientY - d.y;
-    if (!d.moved && Math.hypot(dx, dy) > 6) {
-      // horizontal intent travels; vertical intent on touch is a page scroll — let it go
-      if (isTouch && Math.abs(dy) > Math.abs(dx)) {
-        drag.current = null;
-        return;
-      }
-      d.moved = true;
-      control.current.dragging = true;
-    }
-    if (!d.moved) return;
-    const now = performance.now();
-    const w = wrap.current?.clientWidth || 800;
-    control.current.dragDz = (-dx / w) * CARD_GAP * 1.15; // drag left → forward
-    const dt = Math.max(8, now - d.lastT);
-    d.vel = (e.clientX - d.lastX) / dt; // px per ms
-    d.lastX = e.clientX;
-    d.lastT = now;
-    control.current.lastInteract = now;
+    if (Math.abs(e.clientX - d.x) > 8 && Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y)) d.moved = true;
   }
   function onUp(e: RPointerEvent<HTMLDivElement>) {
     const d = drag.current;
-    const c = control.current;
-    if (d?.moved) {
-      const dx = e.clientX - d.x;
-      const w = wrap.current?.clientWidth || 800;
-      if (dx < -w * 0.08 || d.vel < -0.6) go(index + 1);
-      else if (dx > w * 0.08 || d.vel > 0.6) go(index - 1);
-    }
-    c.dragDz = 0;
     drag.current = null;
-    // release a tick later so the click handlers in the scene can read "dragging"
-    setTimeout(() => {
-      c.dragging = false;
-    }, 0);
-    c.lastInteract = performance.now();
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (d.moved && Math.abs(dx) > 48) go(dx < 0 ? index + 1 : index - 1);
   }
 
+  const n = homes.length;
+  const pos = String(index + 1).padStart(2, "0");
+  const total = String(n).padStart(2, "0");
+
   return (
-    <section ref={wrap} className="hero-sky relative h-[86svh] min-h-[580px] w-full overflow-hidden">
-      <div className="hero-sun pointer-events-none absolute inset-0" aria-hidden />
+    <section
+      className="hero-stage relative h-[88svh] min-h-[620px] w-full select-none overflow-hidden text-white"
+      aria-label="Your listings"
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={() => (drag.current = null)}
+      style={{ touchAction: "pan-y" }}
+    >
+      {/* ---- photography ---- */}
+      {homes.map((h, i) => {
+        const active = i === index;
+        const src = active ? photo : h.photos.find((p) => !broken[p]);
+        return (
+          <div
+            key={h.id}
+            className="absolute inset-0 transition-opacity duration-[1100ms] ease-out"
+            style={{ opacity: active ? 1 : 0, zIndex: active ? 1 : 0 }}
+            aria-hidden={!active}
+          >
+            <div className="hero-nophoto absolute inset-0" />
+            {src && (
+              // eslint-disable-next-line @next/next/no-img-element -- same-origin proxy / user photo; needs onError fallback
+              <img
+                key={src}
+                src={src}
+                alt={active ? `${h.address}, ${h.area}` : ""}
+                fetchPriority={i === 0 ? "high" : "auto"}
+                decoding="async"
+                draggable={false}
+                onError={() => setBroken((b) => (b[src] ? b : { ...b, [src]: true }))}
+                className={`absolute inset-0 h-full w-full object-cover ${active && !reduceMotion ? "hero-drift" : ""}`}
+                style={{ animationDirection: index % 2 ? "reverse" : "normal" }}
+              />
+            )}
+          </div>
+        );
+      })}
+      {/* legibility: deep navy from the bottom, a soft vignette left, a hint of shade under the header */}
+      <div className="hero-shade pointer-events-none absolute inset-0 z-[2]" />
 
-      <div
-        className="absolute inset-0"
-        style={{ touchAction: "pan-y", cursor: "grab" }}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        onPointerLeave={onUp}
-      >
-        {webgl === false ? (
-          <StaticHomes homes={homes} onPick={(i) => go(i)} index={index} />
-        ) : webgl === true ? (
-          <HomesWorld
-            homes={homes}
-            index={index}
-            onIndex={go}
-            onLaunch={launch}
-            control={control}
-            labelEls={labelEls}
-            reduceMotion={reduceMotion}
-            isTouch={isTouch}
-            active={active}
-          />
-        ) : (
-          <WorldLoading />
-        )}
-      </div>
-
-      {/* price labels: plain DOM, positioned under each card from the 3D scene every frame */}
-      {webgl && (
-        <div className="pointer-events-none absolute inset-0 z-0 isolate overflow-hidden" aria-hidden={false}>
-          {homes.map((h, i) => (
-            <button
-              key={h.id}
-              type="button"
-              ref={(el) => {
-                labelEls.current[h.id] = el;
-              }}
-              onClick={() => {
-                if (control.current.dragging) return;
-                if (i === index) launch(h);
-                else go(i);
-              }}
-              className="home-label pointer-events-auto absolute left-0 top-0"
-              data-selected={i === index ? "true" : "false"}
-              style={{ display: "none" }}
-              aria-label={`${h.address}, ${h.price}`}
-            >
-              <span className="home-label__price">{h.price}</span>
-              <span className="home-label__addr">{h.address}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* top hint */}
-      <div className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/60 bg-white/60 px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm backdrop-blur sm:top-5">
-        {isTouch ? "Swipe through the city · tap a photo" : "Drag or use the arrows to travel · click a photo to launch its campaign"}
-      </div>
-
-      {/* prev / next */}
-      {homes.length > 1 && (
+      {/* ---- arrows (desktop) ---- */}
+      {n > 1 && (
         <>
-          <NavButton side="left" onClick={() => go(index - 1)} />
-          <NavButton side="right" onClick={() => go(index + 1)} />
+          <Arrow dir="prev" onClick={() => go(index - 1)} />
+          <Arrow dir="next" onClick={() => go(index + 1)} />
         </>
       )}
 
-      {/* bottom overlay: headline + the focused listing */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-3 sm:p-8">
-        <div className="mx-auto flex w-full max-w-6xl items-end">
-          <div className="pointer-events-auto w-full max-w-xl rounded-3xl border border-white/70 bg-white/74 p-4 shadow-[0_24px_60px_-28px_rgba(11,37,89,0.5)] backdrop-blur-xl sm:p-6">
-            <div className="hidden sm:block">
-              <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-[var(--navy)] px-3 py-1.5">
-                <AtlasOrb size={18} label={false} />
-                <span className="text-xs font-semibold text-[var(--gold-soft)]">Meet Atlas, your listing marketer</span>
-              </div>
-              <h1 className="font-display text-[2rem] font-extrabold leading-[1.02] text-[var(--navy)]">
-                Your listings, launched like you&rsquo;ve got a marketing team.
-              </h1>
+      {/* ---- copy ---- */}
+      <div className="relative z-[3] mx-auto flex h-full w-full max-w-6xl flex-col justify-between px-5 pb-6 pt-5 sm:px-8 sm:pb-8 sm:pt-7">
+        <div className="flex items-start justify-between gap-4">
+          <div className="max-w-md">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-[rgba(7,17,42,0.45)] px-3 py-1.5 backdrop-blur">
+              <AtlasOrb size={18} />
+              <span className="text-xs font-semibold text-[var(--gold-soft)]">Meet Atlas, your listing marketer</span>
             </div>
-            <h1 className="font-display text-[1.25rem] font-extrabold leading-tight text-[var(--navy)] sm:hidden">
-              Tap a home. Atlas launches its campaign.
+            <h1 className="font-display mt-3 text-[1.2rem] font-bold leading-snug text-white/95 sm:text-[1.45rem]">
+              Your listings, launched like you&rsquo;ve got a marketing team.
             </h1>
-
-            {focused && (
-              <div className="mt-3 border-t border-[var(--navy)]/10 pt-3 sm:mt-4 sm:pt-4" key={focused.id}>
-                <div className="rise flex items-start gap-3">
-                  <PhotoStrip home={focused} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--royal)] sm:text-xs">
-                      {focused.id.startsWith("c-") ? "Your saved listing" : "Your listing"} · {index + 1} of {homes.length}
-                    </p>
-                    <h2 className="font-display mt-0.5 truncate text-[1.25rem] font-extrabold leading-tight text-[var(--navy)] sm:text-2xl">
-                      {focused.address}
-                    </h2>
-                    <p className="mt-0.5 truncate text-[13px] text-[var(--muted)] sm:text-[15px]">
-                      <span className="font-bold text-[var(--ink)]">{focused.price}</span>
-                      {focused.meta ? ` · ${focused.meta}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
-                  <button
-                    type="button"
-                    onClick={() => launch(focused)}
-                    disabled={launching}
-                    className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110 active:scale-[.98] disabled:opacity-60 sm:px-5 sm:py-3 sm:text-[15px]"
-                    style={{ background: "var(--royal)" }}
-                  >
-                    <AtlasOrb size={20} label={false} speaking={launching} />
-                    {launching ? "Opening Atlas…" : "Launch this listing's campaign"}
-                  </button>
-                  <Link href="/plan" className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[var(--muted)] transition hover:text-[var(--ink)]">
-                    Plan a new listing
-                  </Link>
-                  <Dots count={homes.length} index={index} onPick={go} />
-                </div>
-              </div>
-            )}
+          </div>
+          <div className="hidden shrink-0 items-center gap-3 sm:flex" aria-hidden="true">
+            <span className="font-display text-sm font-bold tabular-nums text-white/90">{pos}</span>
+            <span className="h-px w-10 bg-[var(--gold)]" />
+            <span className="font-display text-sm font-bold tabular-nums text-white/50">{total}</span>
           </div>
         </div>
+
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div key={home.id} className="rise min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--gold)] sm:text-xs">
+              Your listing · {home.area}
+            </p>
+            <h2 className="font-display mt-2 text-[2.35rem] font-extrabold leading-[0.98] tracking-tight text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.35)] sm:text-[3.6rem] lg:text-[4.4rem]">
+              {home.address}
+            </h2>
+            <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="font-display text-2xl font-extrabold text-[var(--gold-soft)] sm:text-3xl">{home.price}</span>
+              <span className="text-[15px] text-white/85 sm:text-base">{home.meta}</span>
+            </p>
+            {home.sourceNote && <p className="mt-1 text-xs text-white/50">{home.sourceNote}</p>}
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => launch(home)}
+                disabled={launching}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--gold)] px-5 py-3 text-[15px] font-bold text-[var(--navy)] sm:w-auto shadow-[0_12px_30px_-12px_rgba(245,183,0,0.8)] transition hover:brightness-105 active:scale-[.98] disabled:opacity-70"
+              >
+                <AtlasOrb size={20} speaking={launching} />
+                {launching ? "Opening Atlas…" : "Launch this listing's campaign"}
+              </button>
+              <Link
+                href="/plan"
+                className="w-full rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-center text-[15px] font-semibold text-white backdrop-blur transition hover:bg-white/20 sm:w-auto"
+              >
+                Plan a new listing
+              </Link>
+            </div>
+          </div>
+
+          {photos.length > 1 && (
+            <div className="flex shrink-0 gap-2 overflow-x-auto pb-1 lg:max-w-[46%] lg:justify-end" aria-label="Photos of this listing">
+              {photos.map((p, i) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    setShot(i);
+                    lastInteract.current = performance.now();
+                  }}
+                  aria-label={`Photo ${i + 1}`}
+                  aria-pressed={i === shot}
+                  className={`relative h-[52px] w-[70px] shrink-0 overflow-hidden rounded-lg border transition sm:h-[60px] sm:w-[82px] ${
+                    i === shot ? "border-[var(--gold)] ring-2 ring-[var(--gold)]/40" : "border-white/30 opacity-80 hover:opacity-100"
+                  }`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxy / user photo */}
+                  <img src={p} alt="" className="h-full w-full object-cover" draggable={false} loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* progress across listings */}
+        {n > 1 && (
+          <div className="mt-5 flex gap-1.5" aria-label="Listings">
+            {homes.map((h, i) => (
+              <button
+                key={h.id}
+                type="button"
+                aria-label={`${h.address} (listing ${i + 1} of ${n})`}
+                aria-current={i === index}
+                onClick={() => go(i)}
+                className="hero-progress h-[3px] flex-1 overflow-hidden rounded-full bg-white/25"
+              >
+                <span
+                  key={`${index}-${shot}`}
+                  className="block h-full origin-left bg-[var(--gold)]"
+                  style={{
+                    transform: i < index ? "scaleX(1)" : "scaleX(0)",
+                    animation: i === index && !reduceMotion && !paused && !launching ? `heroFill ${AUTO_MS}ms linear forwards` : undefined,
+                    ...(i === index && (reduceMotion || paused || launching) ? { transform: "scaleX(1)" } : {}),
+                  }}
+                />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
-function PhotoStrip({ home }: { home: SeedHome }) {
-  const extra = home.photos.slice(1, 4);
-  return (
-    <div className="flex shrink-0 flex-col gap-1">
-      {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxy, sizes are tiny */}
-      <img
-        src={home.photos[0]}
-        alt=""
-        width={96}
-        height={72}
-        className="h-[54px] w-[72px] rounded-lg border border-white object-cover shadow sm:h-[66px] sm:w-[88px]"
-        style={{ background: "linear-gradient(135deg, var(--royal), var(--navy))" }}
-        onError={(e) => (e.currentTarget.style.color = "transparent")}
-      />
-      {extra.length > 0 && (
-        <div className="hidden gap-1 sm:flex">
-          {extra.map((src) => (
-            // eslint-disable-next-line @next/next/no-img-element -- same-origin proxy
-            <img
-              key={src}
-              src={src}
-              alt=""
-              width={40}
-              height={30}
-              className="h-[20px] w-[27px] rounded border border-white object-cover shadow-sm"
-              onError={(e) => (e.currentTarget.style.display = "none")}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Dots({ count, index, onPick }: { count: number; index: number; onPick: (i: number) => void }) {
-  if (count < 2) return null;
-  return (
-    <div className="ml-auto flex items-center gap-1.5" aria-label="Listings">
-      {Array.from({ length: count }, (_, i) => (
-        <button
-          key={i}
-          type="button"
-          aria-label={`Listing ${i + 1}`}
-          onClick={() => onPick(i)}
-          className="h-2 rounded-full transition-all"
-          style={{ width: i === index ? 20 : 8, background: i === index ? "var(--gold)" : "rgba(11,37,89,0.25)" }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function NavButton({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
+function Arrow({ dir, onClick }: { dir: "prev" | "next"; onClick: () => void }) {
   return (
     <button
       type="button"
+      aria-label={dir === "prev" ? "Previous listing" : "Next listing"}
       onClick={onClick}
-      aria-label={side === "left" ? "Previous listing" : "Next listing"}
-      className={`absolute top-[38%] z-10 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-white/70 bg-white/70 text-[var(--navy)] shadow-lg backdrop-blur transition hover:bg-white sm:grid ${
-        side === "left" ? "left-4" : "right-4"
+      className={`absolute top-1/2 z-[4] hidden h-12 w-12 -translate-y-1/2 place-items-center rounded-full border border-white/30 bg-white/10 text-white backdrop-blur transition hover:bg-white/25 sm:grid ${
+        dir === "prev" ? "left-4" : "right-4"
       }`}
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        {side === "left" ? <path d="M15 18l-6-6 6-6" /> : <path d="M9 18l6-6-6-6" />}
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={dir === "prev" ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
       </svg>
     </button>
-  );
-}
-
-function WorldLoading() {
-  return (
-    <div className="absolute inset-0 grid place-items-center">
-      <div className="flex items-center gap-3 rounded-full bg-white/60 px-4 py-2 text-sm font-semibold text-[var(--navy)] backdrop-blur">
-        <AtlasOrb size={22} label={false} speaking />
-        Lighting up your city…
-      </div>
-    </div>
-  );
-}
-
-/** No-WebGL fallback: the same homes as tappable photo cards on the sky. */
-function StaticHomes({ homes, onPick, index }: { homes: SeedHome[]; onPick: (i: number) => void; index: number }) {
-  return (
-    <div className="absolute inset-x-0 top-14 mx-auto grid max-w-3xl grid-cols-2 gap-3 px-4 sm:grid-cols-4">
-      {homes.map((h, i) => (
-        <button
-          key={h.id}
-          type="button"
-          onClick={() => onPick(i)}
-          className="overflow-hidden rounded-2xl border text-left shadow-md backdrop-blur transition"
-          style={
-            index === i
-              ? { background: "var(--navy)", borderColor: "var(--gold)", color: "#fff" }
-              : { background: "rgba(255,255,255,0.7)", borderColor: "rgba(255,255,255,0.8)", color: "var(--ink)" }
-          }
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxy */}
-          <img src={h.photos[0]} alt="" className="aspect-[4/3] w-full object-cover" />
-          <div className="p-3">
-            <div className="text-lg font-extrabold" style={{ color: index === i ? "var(--gold-soft)" : "var(--royal)" }}>
-              {h.price}
-            </div>
-            <div className="text-sm font-semibold">{h.address}</div>
-          </div>
-        </button>
-      ))}
-    </div>
   );
 }
