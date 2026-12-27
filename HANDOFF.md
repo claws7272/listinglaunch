@@ -16,10 +16,10 @@ origin of the project through the current state and what we're continuing._
 - **Status:** Live and working at **https://listinglaunch-second-bloom.vercel.app**. Core flow
   (intake → generate → campaign calendar, with edit/regenerate/save/export) runs end‑to‑end on
   the public link with **no login**, including a no‑API‑key fallback so it always works for a judge.
-- **What we're continuing (the reason for the Claude Code move):** replace the current hero with a
-  **full 3D / WebGL immersive "live homes" experience** (three.js), in Carlos's blue + gold brand —
-  properties you can move around and tap to launch a campaign. See §6. Carlos wants this done
-  **ambitiously**, not a safe 2D version.
+- **Hero history (Dec 27):** v1 three.js ring → v2 three.js sunny city → both rejected by Carlos as
+  cartoonish / not real. **v3 (current): full‑bleed real listing photography**, premium type, gold
+  accents, swipe between listings, tap to launch. Direction from here: keep it *real* (his photos,
+  Street View, MLS facts) and premium — no illustration. §6 below is kept as the original brief.
 - **Two inspiration artifacts** Carlos gave us are in §7.
 
 ---
@@ -170,7 +170,8 @@ the product. (It replaces the current 2D night‑scene hero in `components/live-
 `app/page.tsx`. Keep the `/plan` and `/campaign` flow intact underneath — build additively.)
 
 **Requirements**
-- Full **three.js / WebGL** (Carlos explicitly wants this level, like the "Getaway" artifact in §7).
+- ~~Full three.js / WebGL~~ — tried twice (ring, sunny city); Carlos rejected both as cartoonish.
+  The bar is now **real photography + premium polish**, not 3D illustration.
 - **Carlos's blue + gold brand**, NOT a dark/night palette (he rejected the night scene). Bright,
   modern, premium.
 - Must still open with **no login** and **work on a phone** (touch to orbit/drag/tap). Judge‑proof.
