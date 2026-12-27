@@ -314,6 +314,12 @@ export default function CityHero() {
       cancelled = true;
       setEngine("maplibre");
     };
+    // Google reports a bad / restricted key or a disabled API by calling this global and
+    // painting its own error overlay — so we hand over to MapLibre instead.
+    const win = window as unknown as { gm_authFailure?: () => void };
+    const prevAuthFailure = win.gm_authFailure;
+    win.gm_authFailure = fail;
+    // until the first frame is steady the clock is running; no tiles → MapLibre
     const timer = setTimeout(fail, LOAD_TIMEOUT);
     const host = mapEl.current;
     (async () => {
@@ -342,6 +348,8 @@ export default function CityHero() {
         m.style.width = "100%";
         m.style.height = "100%";
         m.addEventListener("gmp-error", fail);
+        const settled = () => clearTimeout(timer);
+        for (const ev of ["gmp-steadychange", "gmp-centerchange", "gmp-animationend"]) m.addEventListener(ev, settled, { once: true });
         for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
         homes.forEach((h, i) => {
           if (!placed(h)) return;
@@ -359,7 +367,6 @@ export default function CityHero() {
         });
         host.replaceChildren(m);
         g3dRef.current = m;
-        clearTimeout(timer);
         setReady(true);
       } catch {
         fail();
@@ -368,6 +375,7 @@ export default function CityHero() {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      win.gm_authFailure = prevAuthFailure;
       g3dRef.current = null;
       host?.replaceChildren();
       setReady(false);
