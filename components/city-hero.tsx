@@ -476,8 +476,24 @@ export default function CityHero() {
             /* observer unsupported — the paint signals still lift it */
           }
         }
-        m.addEventListener("pointerdown", grab, { passive: true });
-        m.addEventListener("wheel", release, { passive: true });
+        // A gesture on the map proves it is visibly there: stop the fallback clock first (a drag can cut
+        // the opening flight short, so its animationend may never come), then hand the camera over.
+        m.addEventListener(
+          "pointerdown",
+          () => {
+            settle();
+            grab();
+          },
+          { passive: true },
+        );
+        m.addEventListener(
+          "wheel",
+          () => {
+            settle();
+            release();
+          },
+          { passive: true },
+        );
         homes.forEach((h, i) => {
           if (!placed(h)) return;
           const mk = new lib.Marker3DInteractiveElement({
