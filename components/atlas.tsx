@@ -4,8 +4,9 @@
  * Atlas's face and voice.
  *
  * - <AtlasFace/>: the 8-second on-camera greeting (public/atlas-greeting.mp4) in a round
- *   bubble. Muted loop by default; tap to hear her ("I'm Atlas. I'll turn your listing
- *   into a launch."). Falls back to the orb if the clip can't play.
+ *   bubble. It plays ONCE, muted, on load (browsers allow that), then rests on a still
+ *   frame — never a silent endless loop. A tap replays it once with sound ("I'm Atlas.
+ *   I'll turn your listing into a launch."). Falls back to the orb if the clip can't play.
  * - <AtlasGreeting/>: the hero chip — her face + "Meet Atlas" + tap-to-hear.
  * - <AtlasVoice/>: the ElevenLabs Conversational AI widget ("Talk to Atlas"), a live
  *   two-way voice agent. It uses only the PUBLIC agent id — no key, nothing secret.
@@ -19,6 +20,7 @@ import { AtlasOrb } from "@/components/brand";
 export const ATLAS_AGENT_ID = "agent_1401mawm4qkjefysm7zq3qgz2veb";
 const CLIP = "/atlas-greeting.mp4";
 const POSTER = "/atlas-greeting.jpg";
+const REST_AT = 7.9; // seconds: the friendly still she rests on after the clip has played
 
 export function AtlasFace({
   size = 44,
@@ -37,43 +39,46 @@ export function AtlasFace({
   const [failed, setFailed] = useState(false);
   const [sound, setSound] = useState(false);
 
-  const stopSound = useCallback(() => {
+  // rest: paused and muted on her still frame (after the intro, after a replay, or when muted mid-line)
+  const rest = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
+    v.pause();
     v.muted = true;
-    v.loop = true;
+    try {
+      v.currentTime = REST_AT;
+    } catch {
+      /* not seekable yet: the last frame it stopped on is fine */
+    }
     setSound(false);
     onSoundChange?.(false);
-    v.play().catch(() => {});
   }, [onSoundChange]);
 
   const hear = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
     if (sound) {
-      stopSound();
+      rest();
       return;
     }
     v.pause();
     v.currentTime = 0;
     v.muted = false;
-    v.loop = false;
     v.volume = 1;
     v.play()
       .then(() => {
         setSound(true);
         onSoundChange?.(true);
       })
-      .catch(() => stopSound());
-  }, [sound, stopSound, onSoundChange]);
+      .catch(() => rest());
+  }, [sound, rest, onSoundChange]);
 
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const onEnded = () => stopSound();
-    v.addEventListener("ended", onEnded);
-    return () => v.removeEventListener("ended", onEnded);
-  }, [stopSound]);
+    v.addEventListener("ended", rest);
+    return () => v.removeEventListener("ended", rest);
+  }, [rest]);
 
   if (failed) return <AtlasOrb size={size} speaking={speaking} />;
 
@@ -97,9 +102,8 @@ export function AtlasFace({
         poster={POSTER}
         muted
         autoPlay
-        loop
         playsInline
-        preload="metadata"
+        preload="auto"
         onError={() => setFailed(true)}
       />
       {tapToHear && (
@@ -133,7 +137,7 @@ export function AtlasGreeting({ tone = "light" }: { tone?: "light" | "dark" }) {
           Meet Atlas, your listing marketer
         </span>
         <span className={`text-[10px] font-medium ${light ? "text-[var(--navy)]/60" : "text-white/70"}`}>
-          {sound ? "“I’m Atlas. I’ll turn your listing into a launch.”" : "Tap her to say hello · talk to her below"}
+          {sound ? "“I’m Atlas. I’ll turn your listing into a launch.”" : "Tap her to hear hello · to talk live, use “Talk to Atlas” at bottom right"}
         </span>
       </span>
     </div>

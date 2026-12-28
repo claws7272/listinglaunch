@@ -30,7 +30,7 @@ city**. MapLibre GL over OpenFreeMap vector tiles (OpenStreetMap data, no key): 
 building footprints under a low sun, the camera flies from listing to listing and orbits each block, gold
 price pins sit on the real coordinates (`lat`/`lng` in `lib/homes.ts`), and the focused listing's own
 photography sits in a card with a filmstrip. When `NEXT_PUBLIC_GOOGLE_MAPS_KEY` is set (Vercel env only)
-the engine switches to **Google Photorealistic 3D** (aerial photography of the actual blocks). The key needs **Maps JavaScript API** enabled (Map Tiles API alone is not enough) and a referrer lock on the production domain. Google's loader defines `importLibrary` only after the API boots, so the hero loads the script with `callback=` and waits for it; a refused key paints Google's "Oops" overlay with no `gmp-error`, so the hero watches Google's `console.error` and only trusts the map after a steady frame (30s budget), falling back to MapLibre otherwise. If WebGL or
+the engine switches to **Google Photorealistic 3D** (aerial photography of the actual blocks). The key needs **Maps JavaScript API** enabled (Map Tiles API alone is not enough) and a referrer lock on the production domain. Google's loader defines `importLibrary` only after the API boots, so the hero loads the script with `callback=` and waits for it; a refused key paints Google's "Oops" overlay with no `gmp-error`, so the hero watches Google's `console.error` and only trusts the map after a steady frame (30s budget), falling back to MapLibre otherwise. The photoreal camera is **clamped** (`G_CLAMP`: tilt 42–68°, camera 95–1600 m up, roll 0, a ~650 m fence around the listing) because Google's tiles smear near the ground; there is no free orbit — the camera eases into one held frame per listing (`G_FRAME`), a drag pauses the tour and nothing flies while the pointer is down, and a few idle seconds after release it eases back to the frame. If WebGL or
 the tiles are unavailable it falls back to the photography hero (`components/homes-hero.tsx`), so the
 campaign flow always has a front door. MapLibre's worker is served from `public/maplibre/` because the
 bundler can't resolve its URL. Photos come through the same-origin proxy `app/api/photo/route.ts`:
@@ -40,7 +40,8 @@ set. Carlos's bar for the hero: **real and premium** — real streets, real phot
 illustrated three.js city (commit 8574e45 and earlier) was rejected as cartoonish; don't bring it back.
 **Atlas has a face and a voice** (`components/atlas.tsx`): `public/atlas-greeting.mp4` is her 8-second
 on-camera greeting (committed, 720p, served same-origin; `atlas-greeting.jpg` is the poster) shown as a
-round bubble in the hero chip and the /plan Atlas bar (muted loop, tap to hear, orb fallback). `AtlasVoice`
+round bubble in the hero chip and the /plan Atlas bar: it plays once muted on load, rests on a still
+frame (never a silent loop), and a tap replays it once with sound; orb fallback. `AtlasVoice`
 renders the ElevenLabs Conversational AI widget (`<elevenlabs-convai>`, script loaded once in
 `app/layout.tsx` from unpkg) on `/` and `/plan` with the PUBLIC agent id `agent_1401mawm4qkjefysm7zq3qgz2veb`
 — no key, nothing secret. If the script never loads the element is inert and the text intake carries on.
