@@ -18,6 +18,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { preconnect, preload } from "react-dom";
 import type { Map as MLMap, Marker as MLMarker } from "maplibre-gl";
 import { AtlasOrb } from "@/components/brand";
 import { AtlasGreeting } from "@/components/atlas";
@@ -29,6 +30,32 @@ const AUTO_MS = 11000;
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"; // real parks, water, road hierarchy
 const PHILLY = { lng: -75.1652, lat: 39.9526 }; // City Hall: the view for a listing we can't place yet
 const GOOGLE_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
+const GOOGLE_CB = "__llGoogleMapsReady";
+const GOOGLE_SRC = GOOGLE_KEY
+  ? `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&v=beta&libraries=maps3d&loading=async&callback=${GOOGLE_CB}`
+  : null;
+const GOOGLE_HOSTS = ["https://maps.googleapis.com", "https://keyhole-pa.googleapis.com", "https://www.gstatic.com"];
+
+// Start downloading Google's loader the moment this chunk arrives — before React hydrates — so the
+// 3D scene is already streaming by the time the hero mounts. Google's loader defines importLibrary
+// only once the API has booted (after the script's own load event), hence the callback.
+function primeGoogle(): HTMLScriptElement | null {
+  if (!GOOGLE_SRC || typeof document === "undefined") return null;
+  const existing = document.querySelector<HTMLScriptElement>("script[data-ll-maps]");
+  if (existing) return existing;
+  const w = window as unknown as Record<string, unknown>;
+  if (typeof w[GOOGLE_CB] !== "function") w[GOOGLE_CB] = () => {};
+  const s = document.createElement("script");
+  s.src = GOOGLE_SRC;
+  s.async = true;
+  s.dataset.llMaps = "1";
+  s.addEventListener("error", () => {
+    s.dataset.llMapsFailed = "1";
+  });
+  document.head.appendChild(s);
+  return s;
+}
+if (typeof window !== "undefined") primeGoogle();
 const LOAD_TIMEOUT = 14000;
 // Google streams the whole 3D scene before its first steady frame; give it longer before falling back
 const GOOGLE_LOAD_TIMEOUT = 30000;
@@ -70,11 +97,17 @@ export default function CityHero() {
   const [steady, setSteady] = useState(false); // Google engine: first fully rendered frame
   const [touched, setTouched] = useState(false); // user is driving the camera → hold the tour
 
+  if (GOOGLE_SRC) {
+    for (const h of GOOGLE_HOSTS) preconnect(h);
+    preload(GOOGLE_SRC, { as: "script" });
+  }
+
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markersRef = useRef<MLMarker[]>([]);
   const mlRef = useRef<typeof import("maplibre-gl") | null>(null);
   const g3dRef = useRef<any>(null);
+  const firstFlight = useRef(true); // the opening move is short so the scene is "there" sooner
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const indexRef = useRef(0);
 
@@ -333,27 +366,21 @@ export default function CityHero() {
     // until the first frame is steady the clock is running; no tiles → MapLibre
     const narrow = window.matchMedia("(max-width: 767px)").matches;
     const timer = setTimeout(fail, narrow ? GOOGLE_LOAD_TIMEOUT_PHONE : GOOGLE_LOAD_TIMEOUT);
+    let tileWatch: PerformanceObserver | null = null;
     const host = mapEl.current;
     (async () => {
       try {
         if (!window.google?.maps?.importLibrary) {
-          // Google's loader defines importLibrary only once the API has booted, which is after the
-          // script's own onload — so wait for its callback instead of the script element.
           await new Promise<void>((res, rej) => {
             const w = window as unknown as Record<string, unknown>;
-            const CB = "__llGoogleMapsReady";
-            const prev = w[CB] as (() => void) | undefined;
-            w[CB] = () => {
+            const prev = w[GOOGLE_CB] as (() => void) | undefined;
+            w[GOOGLE_CB] = () => {
               prev?.();
               res();
             };
-            if (document.querySelector("script[data-ll-maps]")) return; // already loading — the callback will fire
-            const s = document.createElement("script");
-            s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_KEY)}&v=beta&libraries=maps3d&loading=async&callback=${CB}`;
-            s.async = true;
-            s.dataset.llMaps = "1";
-            s.onerror = () => rej(new Error("maps script"));
-            document.head.appendChild(s);
+            const script = primeGoogle();
+            if (!script || script.dataset.llMapsFailed) return rej(new Error("maps script"));
+            script.addEventListener("error", () => rej(new Error("maps script")), { once: true });
           });
         }
         const lib = await window.google.maps.importLibrary("maps3d");
@@ -385,6 +412,24 @@ export default function CityHero() {
           if ((e as Event & { isSteady?: boolean }).isSteady) settle();
         });
         m.addEventListener("gmp-animationend", settle, { once: true });
+        // imagery streaming in is worth showing right away: drop the "Flying to…" chip a moment after
+        // the first 3D tiles arrive (the fallback clock still waits for a painted frame)
+        if (typeof PerformanceObserver !== "undefined") {
+          try {
+            const po = new PerformanceObserver((list) => {
+              if (list.getEntries().some((en) => en.name.includes("keyhole-pa.googleapis.com"))) {
+                po.disconnect();
+                setTimeout(() => {
+                  if (!cancelled) setSteady(true);
+                }, 800);
+              }
+            });
+            po.observe({ type: "resource", buffered: true });
+            tileWatch = po;
+          } catch {
+            /* observer unsupported — the paint signals still lift it */
+          }
+        }
         for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
         homes.forEach((h, i) => {
           if (!placed(h)) return;
@@ -413,6 +458,7 @@ export default function CityHero() {
       clearTimeout(timer);
       win.gm_authFailure = prevAuthFailure;
       console.error = prevConsoleError;
+      tileWatch?.disconnect();
       g3dRef.current = null;
       host?.replaceChildren();
       setReady(false);
@@ -431,7 +477,8 @@ export default function CityHero() {
     if (reduceMotion) {
       Object.assign(m, camera);
     } else {
-      m.flyCameraTo({ endCamera: camera, durationMillis: 2800 });
+      m.flyCameraTo({ endCamera: camera, durationMillis: firstFlight.current ? 900 : 2800 });
+      firstFlight.current = false;
       orbit = () => {
         if (touring) m.flyCameraAround({ camera, durationMillis: 90000, repeatCount: 1 });
       };
