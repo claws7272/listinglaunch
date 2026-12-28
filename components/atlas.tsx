@@ -21,6 +21,21 @@ export const ATLAS_AGENT_ID = "agent_1401mawm4qkjefysm7zq3qgz2veb";
 const CLIP = "/atlas-greeting.mp4";
 const POSTER = "/atlas-greeting.jpg";
 const REST_AT = 7.9; // seconds: the friendly still she rests on after the clip has played
+const INTRO_KEY = "ll-atlas-intro"; // sessionStorage: the silent intro plays once per browser session
+const introDone = () => {
+  try {
+    return sessionStorage.getItem(INTRO_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const markIntro = () => {
+  try {
+    sessionStorage.setItem(INTRO_KEY, "1");
+  } catch {
+    /* private mode etc. */
+  }
+};
 
 export function AtlasFace({
   size = 44,
@@ -38,6 +53,7 @@ export function AtlasFace({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [sound, setSound] = useState(false);
+  const soundRef = useRef(false); // mirrors `sound` for the media event handlers
 
   // rest: paused and muted on her still frame (after the intro, after a replay, or when muted mid-line)
   const rest = useCallback(() => {
@@ -45,14 +61,30 @@ export function AtlasFace({
     if (!v) return;
     v.pause();
     v.muted = true;
+    v.loop = false;
+    v.autoplay = false; // the intro is over: nothing may start her silently again
+    v.removeAttribute("autoplay");
+    v.removeAttribute("loop");
     try {
       v.currentTime = REST_AT;
     } catch {
       /* not seekable yet: the last frame it stopped on is fine */
     }
+    markIntro();
+    soundRef.current = false;
     setSound(false);
     onSoundChange?.(false);
   }, [onSoundChange]);
+
+  // the silent intro plays once per browser session; afterwards every mount shows the still
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !introDone()) return;
+    const park = () => rest();
+    if (v.readyState >= 1) park();
+    else v.addEventListener("loadedmetadata", park, { once: true });
+    return () => v.removeEventListener("loadedmetadata", park);
+  }, [rest]);
 
   const hear = useCallback(() => {
     const v = videoRef.current;
@@ -65,6 +97,7 @@ export function AtlasFace({
     v.currentTime = 0;
     v.muted = false;
     v.volume = 1;
+    soundRef.current = true;
     v.play()
       .then(() => {
         setSound(true);
@@ -76,8 +109,17 @@ export function AtlasFace({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    // belt and braces: a muted play that is not the one-time intro (a browser re-running autoplay after a
+    // remount, a scroll back into view, a tab switch) is stopped at once — she never mouths silently twice
+    const onPlay = () => {
+      if (!soundRef.current && v.muted && introDone()) rest();
+    };
     v.addEventListener("ended", rest);
-    return () => v.removeEventListener("ended", rest);
+    v.addEventListener("play", onPlay);
+    return () => {
+      v.removeEventListener("ended", rest);
+      v.removeEventListener("play", onPlay);
+    };
   }, [rest]);
 
   if (failed) return <AtlasOrb size={size} speaking={speaking} />;
