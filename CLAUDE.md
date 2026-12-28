@@ -86,3 +86,12 @@ locally `next/font/google` would also work if you prefer self‑hosting).
 - App Router, server components by default; client components marked `"use client"`.
 - Keep `npm run build` green before every deploy.
 - `lib/` holds logic, `components/` holds UI, `app/` holds routes and API handlers.
+
+**Voice call → real campaign.** The ElevenLabs agent has one client tool, `create_campaign`
+(ElevenLabs tool id `tool_9801max449csevg9j7bthyxcnc6s`). `components/atlas.tsx` registers it on
+the widget's `elevenlabs-convai:call` event; `lib/voice-tools.ts` builds the campaign through the
+same `/api/generate` route as the typed planner, saves it, and opens `/campaign?id=…`. The widget
+is mounted ONCE in `app/layout.tsx` so the call survives the page change. `lib/share.ts` is how a
+plan leaves the app: "Post to Facebook/Instagram" copies the post and opens the site, "Send email"
+opens a mailto, "Add to calendar" downloads an .ics with one event per post. There are no social
+logins or posting APIs in the app — never claim it auto-posts.

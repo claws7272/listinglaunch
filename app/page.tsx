@@ -1,6 +1,5 @@
 import { Header } from "@/components/brand";
 import CityHero from "@/components/city-hero";
-import { AtlasVoice } from "@/components/atlas";
 
 export default function Home() {
   return (
@@ -9,7 +8,6 @@ export default function Home() {
       <main className="flex-1">
         {/* Immersive hero — the agent's listings pinned in the real 3D city, their own photography up front */}
         <CityHero />
-        <AtlasVoice />
 
         {/* The flow */}
         <section className="mx-auto w-full max-w-5xl px-5 py-14">
@@ -65,7 +63,7 @@ const FLOW = [
   },
   {
     t: "Tweak and post",
-    d: "Regenerate any post, edit in your voice, then copy or download the whole plan and go.",
+    d: "Regenerate any post, edit in your voice, then post each one from your own accounts with a tap, or drop the schedule into your calendar.",
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--royal)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
