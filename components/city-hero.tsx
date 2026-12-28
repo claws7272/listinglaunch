@@ -26,7 +26,21 @@ import HomesHero from "@/components/homes-hero";
 import { SEED_HOMES, homesFromCampaigns, seedToListing, type SeedHome } from "@/lib/homes";
 import { listCampaigns, setPrefill } from "@/lib/store";
 
-const AUTO_MS = 11000;
+const AUTO_MS = 15000; // how long each listing holds its frame before the tour moves on
+const HOLD_MS = 4500; // after the user lets go of the camera: ease back to the frame after this
+const TAP_HOLD_MS = 7000; // after an arrow / pin tap: hold that listing before the tour resumes
+// The photoreal camera stays in a high aerial oblique: Google's tiles smear near the ground, so no
+// gesture may reach those angles. Tilt is the angle from straight down (0 = top-down).
+const G_FRAME = { tilt: 62, range: 300 }; // the held "hero" framing of a listing (camera ≈140 m up)
+const G_FRAME_WIDE = { tilt: 55, range: 1800 }; // a listing we can't place: the skyline from afar
+const G_CLAMP = { minTilt: 42, maxTilt: 68, minAltitude: 95, maxAltitude: 1600, roll: 0 };
+const G_FENCE = { lat: 0.006, lng: 0.008 }; // how far a nudge may pan from the listing (~650 m)
+const fenceAround = (c: { lat: number; lng: number }) => ({
+  north: c.lat + G_FENCE.lat,
+  south: c.lat - G_FENCE.lat,
+  east: c.lng + G_FENCE.lng,
+  west: c.lng - G_FENCE.lng,
+});
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"; // real parks, water, road hierarchy
 const PHILLY = { lng: -75.1652, lat: 39.9526 }; // City Hall: the view for a listing we can't place yet
 const GOOGLE_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
@@ -146,12 +160,36 @@ export default function CityHero() {
     [n],
   );
 
-  // the user grabbed the map: pause the tour, resume a while after they let go
-  const touch = useCallback(() => {
+  // The user has the camera: the tour pauses and no flight fights their drag. `grab` holds for as
+  // long as the pointer is down; `release` (and a wheel tick, or a tap on an arrow / pin) holds a
+  // few idle seconds more, then the camera eases back to the listing's frame and the tour resumes.
+  const hold = useCallback((ms: number) => {
     setTouched(true);
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => setTouched(false), 9000);
+    idleTimer.current = ms > 0 ? setTimeout(() => setTouched(false), ms) : null;
   }, []);
+  const grabbing = useRef(false);
+  const grab = useCallback(() => {
+    grabbing.current = true;
+    hold(0);
+  }, [hold]);
+  const release = useCallback(() => {
+    grabbing.current = false;
+    hold(HOLD_MS);
+  }, [hold]);
+  const touch = useCallback(() => hold(TAP_HOLD_MS), [hold]);
+  useEffect(() => {
+    // the pointer can be let go anywhere on the page
+    const up = () => {
+      if (grabbing.current) release();
+    };
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, [release]);
 
   const touring = !reduceMotion && !paused && !launching && !touched && n > 1;
 
@@ -204,7 +242,9 @@ export default function CityHero() {
           zoom: first ? 16.8 : 13.5,
           pitch: 62,
           bearing: bearingFor(0),
-          maxPitch: 78,
+          maxPitch: 68,
+          minZoom: 14.2,
+          maxZoom: 18.2,
           canvasContextAttributes: { antialias: true },
           attributionControl: false,
           fadeDuration: 300,
@@ -263,7 +303,8 @@ export default function CityHero() {
         }
         setReady(true);
       });
-      for (const ev of ["dragstart", "rotatestart", "pitchstart", "zoomstart", "wheel"] as const) mm.on(ev, touch);
+      for (const ev of ["dragstart", "rotatestart", "pitchstart", "zoomstart"] as const) mm.on(ev, grab);
+      for (const ev of ["dragend", "rotateend", "pitchend", "zoomend", "wheel"] as const) mm.on(ev, release);
     })();
     return () => {
       cancelled = true;
@@ -276,7 +317,7 @@ export default function CityHero() {
     };
     // homes is read once at init; markers/camera have their own effects
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, touch]);
+  }, [engine, grab, release]);
 
   // gold pins on the real blocks
   useEffect(() => {
@@ -310,10 +351,14 @@ export default function CityHero() {
     }
   }, [index, ready]);
 
-  // camera: fly to the focused listing, then orbit it slowly
+  // camera: fly to the focused listing, then drift around it slowly; hands off while the user drives
   useEffect(() => {
     const map = mapRef.current;
     if (engine !== "maplibre" || !ready || !map) return;
+    if (touched) {
+      map.stop();
+      return;
+    }
     const h = homes[index];
     const target = placed(h)
       ? { center: [h.lng, h.lat] as [number, number], zoom: h.kind === "mixed" ? 17.1 : 17.4, pitch: 64 }
@@ -340,7 +385,7 @@ export default function CityHero() {
       cancelAnimationFrame(raf);
       map.off("moveend", onEnd);
     };
-  }, [engine, ready, index, homes, reduceMotion, touring]);
+  }, [engine, ready, index, homes, reduceMotion, touring, touched]);
 
   /* ---------- engine: Google Photorealistic 3D (when a key is configured) ---------- */
   useEffect(() => {
@@ -388,9 +433,10 @@ export default function CityHero() {
         const first = homes.find(placed);
         const m = new lib.Map3DElement({
           center: first ? { lat: first.lat, lng: first.lng, altitude: 0 } : { ...PHILLY, altitude: 0 },
-          range: 320,
-          tilt: 66,
+          range: G_FRAME.range,
+          tilt: G_FRAME.tilt,
           heading: bearingFor(0),
+          ...G_CLAMP, // hard limits on every gesture: no near-ground angles, no roll, capped zoom
           mode: lib.MapMode?.HYBRID ?? "HYBRID",
           defaultUIHidden: true,
         });
@@ -430,7 +476,8 @@ export default function CityHero() {
             /* observer unsupported — the paint signals still lift it */
           }
         }
-        for (const ev of ["pointerdown", "wheel"]) m.addEventListener(ev, touch, { passive: true });
+        m.addEventListener("pointerdown", grab, { passive: true });
+        m.addEventListener("wheel", release, { passive: true });
         homes.forEach((h, i) => {
           if (!placed(h)) return;
           const mk = new lib.Marker3DInteractiveElement({
@@ -465,34 +512,48 @@ export default function CityHero() {
       setSteady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, touch]);
+  }, [engine, grab, release]);
 
+  // camera: ease into the listing's hero frame and HOLD it (no free orbit — the photoreal tiles only
+  // look right from a high oblique). While the user drives, nothing flies; once they let go the camera
+  // eases back to the frame. A fence around the listing keeps a nudge from panning away.
   useEffect(() => {
     const m = g3dRef.current;
     if (engine !== "google" || !ready || !m) return;
-    const h = homes[index];
-    const center = placed(h) ? { lat: h.lat, lng: h.lng, altitude: 0 } : { ...PHILLY, altitude: 0 };
-    const camera = { center, tilt: placed(h) ? 67 : 55, range: placed(h) ? 230 : 2600, heading: bearingFor(index) };
-    let orbit: (() => void) | null = null;
-    if (reduceMotion) {
-      Object.assign(m, camera);
-    } else {
-      m.flyCameraTo({ endCamera: camera, durationMillis: firstFlight.current ? 900 : 2800 });
-      firstFlight.current = false;
-      orbit = () => {
-        if (touring) m.flyCameraAround({ camera, durationMillis: 90000, repeatCount: 1 });
-      };
-      m.addEventListener("gmp-animationend", orbit, { once: true });
-    }
-    return () => {
-      if (orbit) m.removeEventListener("gmp-animationend", orbit);
+    const stop = () => {
       try {
         m.stopCameraAnimation?.();
       } catch {
         /* no animation running */
       }
     };
-  }, [engine, ready, index, homes, reduceMotion, touring]);
+    if (touched) {
+      stop();
+      return;
+    }
+    const h = homes[index];
+    const center = placed(h) ? { lat: h.lat, lng: h.lng, altitude: 0 } : { ...PHILLY, altitude: 0 };
+    const frame = placed(h) ? G_FRAME : G_FRAME_WIDE;
+    const camera = { center, tilt: frame.tilt, range: frame.range, heading: bearingFor(index), roll: 0 };
+    const fence = () => {
+      m.bounds = fenceAround(center);
+    };
+    m.bounds = null; // the flight path may cross outside the next fence
+    let settled: (() => void) | null = null;
+    if (reduceMotion) {
+      Object.assign(m, camera);
+      fence();
+    } else {
+      m.flyCameraTo({ endCamera: camera, durationMillis: firstFlight.current ? 900 : 2600 });
+      firstFlight.current = false;
+      settled = fence;
+      m.addEventListener("gmp-animationend", settled, { once: true });
+    }
+    return () => {
+      if (settled) m.removeEventListener("gmp-animationend", settled);
+      stop();
+    };
+  }, [engine, ready, index, homes, reduceMotion, touched]);
 
   /* ---------- actions ---------- */
   function launch(h: SeedHome) {
