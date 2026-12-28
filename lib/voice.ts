@@ -42,6 +42,11 @@ function cleanForSpeech(text: string): string {
     .trim();
 }
 
+// Chrome garbage-collects a SpeechSynthesisUtterance while it's still speaking if nothing
+// holds a reference to it, which cuts Atlas off mid-sentence. We keep every utterance of the
+// current line referenced here until it finishes so that can't happen.
+let liveUtterances: SpeechSynthesisUtterance[] = [];
+
 export function speak(
   text: string,
   opts: { onStart?: () => void; onEnd?: () => void } = {},
@@ -52,23 +57,52 @@ export function speak(
   }
   const synth = window.speechSynthesis;
   synth.cancel();
+  liveUtterances = [];
   const cleaned = cleanForSpeech(text);
   if (!cleaned) {
     opts.onEnd?.();
     return;
   }
-  const u = new SpeechSynthesisUtterance(cleaned);
   const v = pickVoice();
-  if (v) u.voice = v;
-  u.rate = 1.03;
-  u.pitch = 1.02;
-  u.onstart = () => opts.onStart?.();
-  u.onend = () => opts.onEnd?.();
-  u.onerror = () => opts.onEnd?.();
-  synth.speak(u);
+
+  // Chrome stops speechSynthesis after ~15s on a single long utterance, cutting her off.
+  // Speaking one sentence at a time keeps every utterance short, so that never triggers.
+  const chunks =
+    cleaned.match(/[^.!?]+[.!?]*/g)?.map((s) => s.trim()).filter(Boolean) ?? [cleaned];
+
+  let started = false;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    liveUtterances = [];
+    opts.onEnd?.();
+  };
+
+  chunks.forEach((chunk, i) => {
+    const u = new SpeechSynthesisUtterance(chunk);
+    if (v) u.voice = v;
+    u.rate = 1.03;
+    u.pitch = 1.02;
+    if (i === 0) {
+      u.onstart = () => {
+        if (!started) {
+          started = true;
+          opts.onStart?.();
+        }
+      };
+    }
+    if (i === chunks.length - 1) {
+      u.onend = finish;
+      u.onerror = finish;
+    }
+    liveUtterances.push(u); // hold the reference until it has spoken — prevents the GC cut-off
+    synth.speak(u);
+  });
 }
 
 export function stopSpeaking(): void {
+  liveUtterances = [];
   if (speechSupported()) window.speechSynthesis.cancel();
 }
 

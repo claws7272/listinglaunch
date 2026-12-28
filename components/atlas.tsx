@@ -84,7 +84,10 @@ export function AtlasFace({
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !introDone()) return;
-    const park = () => rest();
+    // never park (pause + mute) while she is mid-sentence on a tap-to-hear replay
+    const park = () => {
+      if (!soundRef.current) rest();
+    };
     if (v.readyState >= 1) park();
     else v.addEventListener("loadedmetadata", park, { once: true });
     return () => v.removeEventListener("loadedmetadata", park);
