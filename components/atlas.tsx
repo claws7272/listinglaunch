@@ -12,10 +12,15 @@
  *   two-way voice agent. It uses only the PUBLIC agent id — no key, nothing secret.
  *   The script is loaded once in app/layout.tsx; if it never loads (offline, blocked),
  *   the custom element is inert and the text intake on /plan is the fallback.
+ *   It is mounted ONCE in the root layout so a call survives navigation, and it
+ *   registers the agent's `create_campaign` client tool (lib/voice-tools.ts) so a
+ *   finished call actually builds, saves and opens the campaign.
  */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { AtlasOrb } from "@/components/brand";
+import { createCampaignFromVoice } from "@/lib/voice-tools";
 
 export const ATLAS_AGENT_ID = "agent_1401mawm4qkjefysm7zq3qgz2veb";
 const CLIP = "/atlas-greeting.mp4";
@@ -186,6 +191,10 @@ export function AtlasGreeting({ tone = "light" }: { tone?: "light" | "dark" }) {
   );
 }
 
+type ConvaiCallEvent = Event & {
+  detail?: { config?: { clientTools?: Record<string, (p: Record<string, unknown>) => unknown> } };
+};
+
 export function AtlasVoice() {
   // Rendered after mount so the server HTML never carries the custom element (no
   // hydration mismatch when the script registers it) and the avatar URL is absolute.
@@ -194,9 +203,42 @@ export function AtlasVoice() {
     () => window.location.origin,
     () => null,
   );
+  const router = useRouter();
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
+
+  // The agent's one tool: when she has the listing details she calls `create_campaign`,
+  // the widget hands it to us here, and we build + open the campaign (lib/voice-tools.ts).
+  // Lives in the root layout so the call keeps going while the page changes underneath.
+  const el = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const node = el.current;
+    if (!node) return;
+    const onCall = (e: Event) => {
+      const ev = e as ConvaiCallEvent;
+      if (!ev.detail?.config) return;
+      ev.detail.config.clientTools = {
+        ...(ev.detail.config.clientTools || {}),
+        create_campaign: async (params) => {
+          try {
+            return await createCampaignFromVoice(params || {}, (href) => routerRef.current.push(href));
+          } catch (err) {
+            console.error("create_campaign failed", err);
+            return "Sorry, the app could not build the campaign just now. Ask the agent to try again, or to use the typed planner on the Plan page.";
+          }
+        },
+      };
+    };
+    node.addEventListener("elevenlabs-convai:call", onCall);
+    return () => node.removeEventListener("elevenlabs-convai:call", onCall);
+  }, [origin]);
+
   if (!origin) return null;
   return (
     <elevenlabs-convai
+      ref={el}
       agent-id={ATLAS_AGENT_ID}
       variant="expandable"
       placement="bottom-right"

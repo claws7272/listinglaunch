@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Header, AtlasOrb } from "@/components/brand";
 import { Campaign, Post } from "@/lib/types";
 import { getCampaign, getDraft, saveCampaign } from "@/lib/store";
+import { CAMPAIGN_EVENT } from "@/lib/voice-tools";
+import { downloadICS, openChannel } from "@/lib/share";
 import { marketReadout } from "@/lib/market";
 import { speak, stopSpeaking, speechSupported } from "@/lib/voice";
 
@@ -30,15 +32,24 @@ export default function CampaignPage() {
   const marketSpoken = useRef(false);
 
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("id");
-    const c = id ? getCampaign(id) : getDraft();
-    if (!c) {
-      router.replace("/plan");
-      return;
-    }
-    setCampaign(c);
-    if (id) setSaved(true);
-    return () => stopSpeaking();
+    const load = (forcedId?: string) => {
+      const id = forcedId || new URLSearchParams(window.location.search).get("id");
+      const c = id ? getCampaign(id) : getDraft();
+      if (!c) {
+        router.replace("/plan");
+        return;
+      }
+      setCampaign(c);
+      setSaved(!!id);
+    };
+    load();
+    // Atlas (voice call) can build a new campaign while this page is already open.
+    const onReady = (e: Event) => load((e as CustomEvent<{ id: string }>).detail?.id);
+    window.addEventListener(CAMPAIGN_EVENT, onReady);
+    return () => {
+      window.removeEventListener(CAMPAIGN_EVENT, onReady);
+      stopSpeaking();
+    };
   }, [router]);
 
   const byDay = useMemo(() => {
@@ -155,7 +166,7 @@ export default function CampaignPage() {
               <AtlasOrb size={44} speaking={speaking} />
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-[var(--muted)]">Your campaign is ready</p>
+              <p className="text-sm font-medium text-[var(--muted)]">Your campaign is ready — saved on this device</p>
               <h1 className="font-display truncate text-2xl font-extrabold text-[var(--ink)]">
                 {L.address || L.area || "Your listing"}
               </h1>
@@ -180,6 +191,9 @@ export default function CampaignPage() {
             >
               {saved ? "Saved ✓" : "Save campaign"}
             </button>
+            <GhostBtn onClick={() => { downloadICS(campaign!); flash("Calendar file ready — open it to add every post date"); }}>
+              Add to calendar
+            </GhostBtn>
             <GhostBtn onClick={() => copy(planText())}>Copy all</GhostBtn>
             <GhostBtn onClick={download}>Download</GhostBtn>
             <GhostBtn onClick={() => router.push("/plan")}>New campaign</GhostBtn>
@@ -291,6 +305,21 @@ export default function CampaignPage() {
                         className="flex flex-wrap gap-2 border-t border-[var(--line)] px-4 py-2.5"
                         style={{ background: plat.soft }}
                       >
+                        <MiniBtn
+                          primary
+                          onClick={async () => {
+                            const r = await openChannel(p, `${L.address || L.area} · ${L.price}`);
+                            flash(
+                              r === "mail"
+                                ? "Opening your email app with this post"
+                                : r === "copied"
+                                  ? `Post copied — paste it into ${p.platform}`
+                                  : "Could not copy — use Copy, then paste",
+                            );
+                          }}
+                        >
+                          {p.platform === "Email" ? "Send email" : `Post to ${p.platform}`}
+                        </MiniBtn>
                         <MiniBtn onClick={() => copy(postToText(p))}>Copy</MiniBtn>
                         <MiniBtn
                           disabled={busyId === p.id}
@@ -356,16 +385,23 @@ function MiniBtn({
   children,
   onClick,
   disabled,
+  primary,
 }: {
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  primary?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[var(--ink)] border border-[var(--line)] transition hover:border-[var(--muted)] disabled:opacity-50"
+      className={
+        primary
+          ? "rounded-lg px-3 py-1.5 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-50"
+          : "rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[var(--ink)] border border-[var(--line)] transition hover:border-[var(--muted)] disabled:opacity-50"
+      }
+      style={primary ? { background: "var(--royal)" } : undefined}
     >
       {children}
     </button>
