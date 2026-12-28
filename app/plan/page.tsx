@@ -86,7 +86,8 @@ export default function PlanPage() {
   const [canListen, setCanListen] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const spokenUpTo = useRef(0); // skip speaking the initial greeting
+  const spokenUpTo = useRef(0); // index 0 (greeting) is voiced by the greeting effect below
+  const greetedRef = useRef(false);
   const recRef = useRef<ReturnType<typeof listenOnce>>(null);
 
   useEffect(() => {
@@ -139,6 +140,40 @@ export default function PlanPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, voiceOn, canSpeak]);
+
+  // Atlas introduces herself OUT LOUD — she speaks her opening greeting, not just her
+  // later replies. Browsers only allow speech after a user gesture, so if we still hold
+  // the activation from the "Talk to Atlas" click we greet right away; otherwise we greet
+  // on the visitor's first tap or keypress.
+  useEffect(() => {
+    if (!canSpeak) return;
+    const greet = () => {
+      if (greetedRef.current) return;
+      const first = messages[0];
+      if (!first || first.role !== "atlas" || !voiceOn) return;
+      greetedRef.current = true;
+      spokenUpTo.current = Math.max(spokenUpTo.current, 0);
+      speak(first.text, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) });
+    };
+    const active = (navigator as Navigator & { userActivation?: { isActive?: boolean } })
+      .userActivation?.isActive;
+    if (active) {
+      greet();
+      return;
+    }
+    const onGesture = () => {
+      greet();
+      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
+    };
+    window.addEventListener("pointerdown", onGesture, { once: true });
+    window.addEventListener("keydown", onGesture, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canSpeak]);
 
   function toggleVoice() {
     if (voiceOn) stopSpeaking();
