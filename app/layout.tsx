@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import "./globals.css";
 import { AtlasVoice } from "@/components/atlas";
 
@@ -22,10 +21,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         {children}
-        {/* Atlas's live voice, mounted once so a call keeps going across pages */}
+        {/* The "Talk to Atlas" launcher, mounted once so it's on every page (opens /plan) */}
         <AtlasVoice />
-        {/* Atlas's live voice (ElevenLabs Conversational AI). Public agent id only — see components/atlas.tsx */}
-        <Script src="https://unpkg.com/@elevenlabs/convai-widget-embed" strategy="lazyOnload" />
       </body>
     </html>
   );

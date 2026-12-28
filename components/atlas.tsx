@@ -17,10 +17,9 @@
  *   finished call actually builds, saves and opens the campaign.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { AtlasOrb } from "@/components/brand";
-import { createCampaignFromVoice } from "@/lib/voice-tools";
 
 export const ATLAS_AGENT_ID = "agent_1401mawm4qkjefysm7zq3qgz2veb";
 const CLIP = "/atlas-greeting.mp4";
@@ -191,66 +190,34 @@ export function AtlasGreeting({ tone = "light" }: { tone?: "light" | "dark" }) {
   );
 }
 
-type ConvaiCallEvent = Event & {
-  detail?: { config?: { clientTools?: Record<string, (p: Record<string, unknown>) => unknown> } };
-};
-
+/**
+ * The floating "Talk to Atlas" launcher.
+ *
+ * Atlas's real conversation lives on /plan — a text + browser-voice intake (Web Speech
+ * API: she speaks and listens with the browser's own voice, no third-party service) that
+ * works with no API key and no metered credits, and builds the campaign the same way.
+ * It replaces the earlier ElevenLabs Conversational AI widget, which went dark whenever the
+ * ElevenLabs account ran out of credits. This button is mounted once in the root layout so
+ * it's reachable from every page; it's hidden on /plan, where you're already talking to her.
+ */
 export function AtlasVoice() {
-  // Rendered after mount so the server HTML never carries the custom element (no
-  // hydration mismatch when the script registers it) and the avatar URL is absolute.
-  const origin = useSyncExternalStore(
-    () => () => {},
-    () => window.location.origin,
-    () => null,
-  );
   const router = useRouter();
-  const routerRef = useRef(router);
-  useEffect(() => {
-    routerRef.current = router;
-  }, [router]);
-
-  // The agent's one tool: when she has the listing details she calls `create_campaign`,
-  // the widget hands it to us here, and we build + open the campaign (lib/voice-tools.ts).
-  // Lives in the root layout so the call keeps going while the page changes underneath.
-  const el = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const node = el.current;
-    if (!node) return;
-    const onCall = (e: Event) => {
-      const ev = e as ConvaiCallEvent;
-      if (!ev.detail?.config) return;
-      ev.detail.config.clientTools = {
-        ...(ev.detail.config.clientTools || {}),
-        create_campaign: async (params) => {
-          try {
-            return await createCampaignFromVoice(params || {}, (href) => routerRef.current.push(href));
-          } catch (err) {
-            console.error("create_campaign failed", err);
-            return "Sorry, the app could not build the campaign just now. Ask the agent to try again, or to use the typed planner on the Plan page.";
-          }
-        },
-      };
-    };
-    node.addEventListener("elevenlabs-convai:call", onCall);
-    return () => node.removeEventListener("elevenlabs-convai:call", onCall);
-  }, [origin]);
-
-  if (!origin) return null;
+  const pathname = usePathname();
+  if (pathname === "/plan") return null;
   return (
-    <elevenlabs-convai
-      ref={el}
-      agent-id={ATLAS_AGENT_ID}
-      variant="expandable"
-      placement="bottom-right"
-      action-text="Talk to Atlas"
-      start-call-text="Start talking"
-      end-call-text="End call"
-      expand-text="Talk to Atlas"
-      listening-text="Atlas is listening…"
-      speaking-text="Atlas is speaking"
-      avatar-image-url={`${origin}${POSTER}`}
-      avatar-orb-color-1="#1d4ed8"
-      avatar-orb-color-2="#f5b700"
-    />
+    <button
+      type="button"
+      onClick={() => router.push("/plan")}
+      aria-label="Talk to Atlas"
+      title="Talk to Atlas"
+      className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-[var(--navy)] py-2 pl-2 pr-4 text-white shadow-lg transition hover:brightness-110 active:scale-[0.98]"
+    >
+      <span
+        aria-hidden="true"
+        className="h-9 w-9 shrink-0 rounded-full bg-cover bg-center ring-2 ring-[var(--gold)]"
+        style={{ backgroundImage: `url(${POSTER})` }}
+      />
+      <span className="text-sm font-semibold">Talk to Atlas</span>
+    </button>
   );
 }
